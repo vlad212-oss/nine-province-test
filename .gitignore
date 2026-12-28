@@ -1,0 +1,12 @@
+.godot/
+.import/
+export_credentials.cfg
+.DS_Store
+Thumbs.db
+build/
+exports/
+.env*
+*.key
+*.p12
+*.keystore
+private_docs/
