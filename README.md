@@ -31,6 +31,15 @@ outside the chunkiness it goes.
 - Qi projectiles, trails, particles, health bars and damage text are
   occluded by buildings instead of shining through them.
 
+## Collision and layout fixes (on top of v0.2.13)
+
+- Round colliders (trees, props, lanterns) now sit where the objects are.
+- The player slides around house corners and can't be pushed into a wall.
+- Knocked-back townsfolk stop at walls, props and the player.
+- The crossroads is clear: two houses moved off the road, the teahouse
+  faces the west road, market stalls line the east road, and nothing
+  stands inside a house any more.
+
 ## Earlier (v0.2.3, vs the old Godot v0.1)
 
 - Title screen: the 400×240 village preview behind the help text;
