@@ -104,7 +104,7 @@ func run():
 		check(moved,"No movement "+str(b.species))
 		g.magic.strike(b,18,"freeze")
 		check(b.bound>0 and b.hp<b.max_hp,"Beast hit failed")
-		g.magic.strike(b,9999,"bolt")
+		g.magic.strike(b,999999,"bolt")
 		check(b.down>0,"Beast did not fall")
 	# An untouched beast keeps full health, and its bites are shown.
 	var bitten:=false
@@ -133,7 +133,7 @@ func run():
 	# A beaten beast is replaced later by another one, away from the player.
 	var m=g.magic
 	var woods=m.zones.filter(func(z): return z.name=="Whispering Woods")[0]
-	for zone in m.zones: zone.update(g,0,Vector2(99999,99999),m.wild_rng)
+	for zone in m.zones: zone.update(g,0,Vector2(9999999,99999),m.wild_rng)
 	check(woods.beasts.is_empty() and not woods.awake,"Zone does not sleep")
 	woods.returning.clear()
 	var eye:Vector2=woods.centre
@@ -142,7 +142,7 @@ func run():
 	m.wildlife(.01)
 	check(woods.beasts.size()==woods.count,"Zone did not fill")
 	var prey=woods.beasts[0]
-	m.strike(prey,9999,"bolt")
+	m.strike(prey,999999,"bolt")
 	if prey not in m.awake: m.awake.append(prey)
 	for i in 20: m.wildlife(.1)
 	check(prey not in woods.beasts and woods.returning.size()==1,"Beaten beast stays")

@@ -992,11 +992,11 @@ func _calculate_terrain() -> Array:
 	# Level the vertices supporting the wetland pools before baking the mesh.
 	for c in [Habitat.MARSH,Habitat.SPA]:
 		var grid:=Vector2(WORLD_W/GRID_X,WORLD_H/GRID_Z)
-		var at:Vector2=c/grid+Vector2(TERRAIN_X,TERRAIN_Z)*.5
-		var level:float=fine[roundi(at.y)][roundi(at.x)]
-		for z in range(floori(at.y)-4,ceili(at.y)+5):
-			for x in range(floori(at.x)-4,ceili(at.x)+5):
-				var radius:=((Vector2(x,z)-at)*grid).length()
+		var pool:Vector2=c/grid+Vector2(TERRAIN_X,TERRAIN_Z)*.5
+		var level:float=fine[roundi(pool.y)][roundi(pool.x)]
+		for z in range(floori(pool.y)-4,ceili(pool.y)+5):
+			for x in range(floori(pool.x)-4,ceili(pool.x)+5):
+				var radius:=((Vector2(x,z)-pool)*grid).length()
 				fine[z][x]=lerpf(level,fine[z][x],smoothstep(102,120,radius))
 	heights=fine
 	surface_rows.clear()

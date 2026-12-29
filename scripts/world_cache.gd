@@ -1,9 +1,9 @@
 extends RefCounted
 ## Keeps the calculated terrain and roads between starts. They only depend on
-## the world code and the town list, so the file is reused until those change.
+## the world code, the Nanling habitats and the town list, so the file is reused until those change.
 ## Deleting it is always safe; the next start calculates the world again.
 const PATH:="user://world_cache.bin"
-const SOURCES:=["res://scripts/map.gd","res://scripts/towns.gd","res://scripts/world_cache.gd"]
+const SOURCES:=["res://scripts/map.gd","res://assets/nanling/habitats.gd","res://scripts/towns.gd","res://scripts/world_cache.gd"]
 # Everything in map.gd below this line is HUD, input and movement.
 const WORLD_ENDS:="# ------------------------------------------------------------------ HUD ---"
 

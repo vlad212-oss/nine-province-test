@@ -6,6 +6,8 @@ const BASE_HP:=[72,134,134,210,134,134,134,210,72]
 ## Health times this, and spirit points lost per hit, for each realm.
 const MIGHT:=[1.,1.3,1.7,2.3,3.,4.,5.5,8.]
 const DAMAGE:=[1.,1.,1.,1.5,2.,2.5,3.,4.]
+## Guardians are bosses: the same health for each of them, times MIGHT.
+const GUARDIAN_HP:=2850.
 const GROWTH:=[.35,0.,.85,.55,.44,0.,.26,.50,.60]
 const THRESHOLDS:=[31,55,72,84,92,97,99,100]
 var realm:int
@@ -72,7 +74,7 @@ func assign_guardian(profile:Array):
 	icon=profile[3]
 	form=profile[4]
 	body_scale=1.0+.065*realm
-	max_hp=roundf(max_hp*1.35)
+	max_hp=roundf(GUARDIAN_HP*MIGHT[realm])
 	hp=max_hp
 	full=max_hp
 
