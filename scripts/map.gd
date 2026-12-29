@@ -125,9 +125,10 @@ func _ready() -> void:
 	_build_towns()
 	world.add_child(population)
 	world.add_child(loot)
-	_build_trees()
-	_build_labels()
 	_build_places()
+	_build_trees()
+	_outcrops()
+	_build_labels()
 	_build_hud()
 	add_child(market)
 	var overlay:=CanvasLayer.new()
@@ -1465,6 +1466,13 @@ func walk_height(x:float,z:float) -> float:
 				var v := (p-Vector2(t[4],t[5])).abs()
 				lift=maxf(lift,PLAZA_LIFT*(1.0-smoothstep(21,23,maxf(v.x,v.y))))
 	y+=lift
+	for path in pilgrim_paths:
+		var d:Vector2=p-path[0]
+		var u:float=d.dot(path[1])/path[2]
+		if absf(d.x)<=2.22 and u>=-.5 and u<=96.5:
+			u=clampf(u,0,96)
+			var i:=mini(95,floori(u))
+			y=maxf(y,lerpf(path[3][i],path[3][i+1],u-i))
 	for ti in ports:
 		var pose:Transform3D=ports[ti]
 		if absf(x-pose.origin.x)>18 or absf(z-pose.origin.z)>18: continue
@@ -1852,7 +1860,7 @@ func _build_trees():
 					if _by_port(index,Vector2(x,z)): near_town=true
 					if Vector2(x,z).distance_to(Vector2(town[4],town[5])) < TIER_FOOTPRINT[town[2]]*.5+10:
 						near_town=true
-		if near_town: continue
+		if near_town or _on_stairs(Vector2(x,z)): continue
 		var height := rng.randf_range(5.2,12.0)
 		var tex := Regions.path(region,"tree_a" if rng.randf()<.62 else "tree_b")
 		if not groups.has(tex): groups[tex]=[]
@@ -1892,6 +1900,7 @@ func _build_trees():
 				groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*size),spot))
 				_block(p,Vector2.RIGHT,Vector2.ONE*.3)
 				tree_count+=1
+	_thicken(groups)
 	for tex in groups:
 		var mesh := QuadMesh.new()
 		mesh.size=Vector2(1.5 if "tuft" in tex else .89,1)
@@ -1903,6 +1912,125 @@ func _build_trees():
 		mat.alpha_scissor_threshold=.5
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		_multimesh(mesh,mat,groups[tex],[])
+
+# Plant a second cohort using the same regional species as the first.
+func _thicken(groups:Dictionary):
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=34191
+	for tex in groups:
+		if "tuft" in tex: continue
+		var trees:Array=groups[tex]
+		var count:=trees.size()
+		for j in count*12:
+			if trees.size()==2*count: break
+			var tr:Transform3D=trees[j%count]
+			var p:=Vector2(tr.origin.x,tr.origin.z)+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(6,34)
+			if not _open_ground(p): continue
+			var h:=rng.randf_range(5.2,11.0)
+			trees.append(Transform3D(Basis.from_scale(Vector3.ONE*h),Vector3(p.x,height_at(p.x,p.y)+h*.48,p.y)))
+			_block(p,Vector2.RIGHT,Vector2.ONE*.3)
+			tree_count+=1
+
+func _on_stairs(p:Vector2)->bool:
+	for path in pilgrim_paths:
+		var d:Vector2=p-path[0]
+		if absf(d.x)<7 and d.dot(path[1])>=-5 and d.dot(path[1])<=96*path[2]+5: return true
+	return false
+
+func _open_ground(p:Vector2)->bool:
+	if _on_stairs(p): return false
+	if absf(p.x)>=WORLD_W*.5 or absf(p.y)>=WORLD_H*.5: return false
+	var y:=height_at(p.x,p.y)
+	if y<3 or road_distance(p)<9 or _river_distance(p.x,p.y)<32 or overlap(p)>0: return false
+	var lake:Array=LAKES[_lake_index(p.x,p.y)]
+	var delta:=p-Vector2(lake[0])
+	if absf(delta.x)<1420 and absf(delta.y)<930 and y<lake[1]+2: return false
+	if delta.distance_to(Vector2(0,-920*signf(p.y)))<80: return false
+	for station in WAYSTATIONS:
+		if p.distance_to(station[0])<70: return false
+	var cell:=Vector2i((p/900).floor())
+	for dx in range(-1,2):
+		for dz in range(-1,2):
+			for i in town_bucket.get(cell+Vector2i(dx,dz),[]):
+				var t:Array=Towns.TOWNS[i]
+				if p.distance_to(Vector2(t[4],t[5]))<TIER_FOOTPRINT[t[2]]*.5+10 or _by_port(i,p): return false
+	return true
+
+var rock_count:=0
+var pilgrim_paths:Array=[]
+var shrines:Array=[]
+
+func _outcrops():
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=6177
+	var sets:=[[],[],[],[],[],[]]
+	var ratios:=[]
+	for k in sets.size():
+		var texture:Texture2D=load("res://assets/rocks/rock%d.png"%k)
+		ratios.append(float(texture.get_height())/texture.get_width())
+	for i in 5100:
+		var centre:=Vector2(rng.randf_range(-12100,12100),rng.randf_range(-8700,8700))
+		var biome:int=_province_weights(centre.x,centre.y)[1]
+		var h:=height_at(centre.x,centre.y)
+		var style:int=[0,1,0,1,4,2,0,3,2][biome]
+		if h>700: style=3
+		if h<200 and rng.randf()<.5: continue
+		for j in rng.randi_range(2,5):
+			var p:=centre+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(2,16)
+			if not _open_ground(p): continue
+			var kind:=style if j==0 else (5 if j%2 else 0)
+			var width:=rng.randf_range(2.4,6.0) if j==0 else rng.randf_range(.8,2.5)
+			var y:=height_at(p.x,p.y)
+			sets[kind].append(Transform3D(Basis.from_scale(Vector3.ONE*width),Vector3(p.x,y+width*ratios[kind]*.41,p.y)))
+			if width>2.2: _block(p,Vector2.RIGHT,Vector2.ONE*width*.26,y+width*ratios[kind]*.83)
+			rock_count+=1
+	for k in sets.size():
+		var mat:=_mat(Color.WHITE)
+		mat.albedo_texture=load("res://assets/rocks/rock%d.png"%k)
+		mat.billboard_mode=BaseMaterial3D.BILLBOARD_FIXED_Y
+		mat.billboard_keep_scale=true
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		var quad:=QuadMesh.new()
+		quad.size=Vector2(1,ratios[k])
+		_multimesh(quad,mat,sets[k],[])
+
+func _monument(label:String,p:Vector2):
+	if label=="The Sword Gate":
+		# Place the arch on dry ground beside the river.
+		for i in 16:
+			var bank:=p+Vector2.from_angle(i*TAU/16)*62
+			if _open_ground(bank) and road_distance(bank)>18:
+				p=bank
+				break
+		if _river_distance(p.x,p.y)<32: return
+	var moon:=label=="Celestial Peak"
+	var ladder:=label=="Ladder of Ghosts"
+	var bell:=label=="City of Bells (ruin)"
+	if not (moon or ladder or bell or label in ["The Sword Gate","Mount Song","Wolf Passes","The Throat","Hundred Thousand Peaks"]): return
+	var kit:=preload("res://assets/settlements/pilgrim.gd").new()
+	var direction:=Vector2.DOWN if moon else Vector2.UP
+	var basis:=Basis(Vector3.UP,PI if moon else 0.0)
+	if ladder or moon:
+		var run:=.5 if moon else .85
+		var start:=p-direction*run*48
+		var levels:=PackedFloat32Array()
+		for i in 97:
+			var q:=start+direction*i*run
+			var y:=height_at(q.x,q.y)+.22
+			levels.append(y)
+			if i%8==0:
+				for side in [-1,1]: _block(q+Vector2.RIGHT*side*2.52,Vector2.RIGHT,Vector2.ONE*.23,y+2)
+			if ladder and i%24==12:
+				_block(q+Vector2.RIGHT*(3.5 if i%48==12 else -3.5),Vector2.RIGHT,Vector2(.73,.58),y+2.5)
+		pilgrim_paths.append([start,direction,run,levels])
+		_multimesh(kit.stairs(levels,run,moon),null,[Transform3D(basis,Vector3(start.x,0,start.y))],[])
+		p=start+direction*run*96
+	var pose:=Transform3D(basis,Vector3(p.x,height_at(p.x,p.y),p.y))
+	_multimesh(kit.shrine(moon,bell),null,[pose],[])
+	for bounds in kit.bounds: _solid(pose,bounds)
+	shrines.append(label)
+	kit.free()
 
 func _build_labels() -> void:
 	for ti in Towns.TOWNS.size():
@@ -1959,6 +2087,7 @@ func _build_places() -> void:
 				if p.distance_to(centre)<reach:
 					p=centre+centre.direction_to(p)*reach
 		var site := Vector3(p.x,maxf(height_at(p.x,p.y),1.5),p.y)
+		_monument(place[0],p)
 		place_sites.append([place[0],place[2],place[1],site,place[5]])
 		var label := Label3D.new()
 		label.text=place[0]
