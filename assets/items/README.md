@@ -1,13 +1,8 @@
-# Item pictures
+# Item sprites
 
-**Every picture here is a placeholder.** To add the real art, replace the PNG and keep the file name. No code changes are needed.
+The 40 inventory, shop and loot sprites are transparent 64×64 PNGs. Keep filenames unchanged when swapping art. `missing.png` is the fallback for unknown items. Use nearest-neighbor filtering for the pixel-art edges.
 
-- Square PNG with a transparent background. 32x32 matches the rest of the game; 64x64 also works. Pictures are scaled without smoothing.
-- Fill most of the square and leave about 1 pixel of space at the edge.
-- The same picture is used in shops, in the bag and lying on the ground, so it should read well when small.
-- `missing.png` appears when an item has no picture.
-
-| File | Item | What to draw |
+| File | Item | Appearance |
 |---|---|---|
 | `iron_jian.png` | Iron jian | Straight double-edged iron sword |
 | `whetstone.png` | Whetstone | Grey sharpening stone |

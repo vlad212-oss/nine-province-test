@@ -20,7 +20,7 @@ A beaten spirit beast leaves its material on the ground: one piece, two from Fou
 | Bones and scales | Blacksmith, pawnshop |
 | Beast cores | Apothecary, jeweler, pawnshop |
 
-Items and prices are in `scripts/items.gd`. All item pictures are placeholders; `assets/items/README.md` explains how to replace them.
+Items and prices are in `scripts/items.gd`. The [sprite index](assets/items/README.md) lists the artwork used in shops, inventory and ground loot.
 
 ## Limits
 
