@@ -39,6 +39,12 @@ const RIVERS := [
 	[Vector2(-6300, -5150), Vector2(-4250, -5800), Vector2(-2250, -5550), Vector2(150, -6400), Vector2(3250, -7050)], # Northern River
 	[Vector2(3550, -8650), Vector2(4600, -7000), Vector2(5400, -5400), Vector2(6650, -3550)], # Frozen River
 	[Vector2(3750, 650), Vector2(5000, -200), Vector2(6000, -600), Vector2(7450, -1650), Vector2(9050, -2450)], # Hedong river
+	# Tributaries meet existing river vertices or the Eastern Sea.
+	[Vector2(4700,450),Vector2(3920,730),Vector2(3460,610),Vector2(2970,1020),Vector2(2290,1120),Vector2(1850,1480),Vector2(1450,1650)],
+	[Vector2(1200,6280),Vector2(1990,6020),Vector2(2420,6280),Vector2(3160,6070),Vector2(3660,5520),Vector2(4580,5290),Vector2(5060,4850),Vector2(5700,4750)],
+	[Vector2(6500,7060),Vector2(6040,6610),Vector2(6280,5940),Vector2(5890,5540),Vector2(5700,4750)],
+	[Vector2(-6400,4380),Vector2(-5800,3920),Vector2(-5950,3310),Vector2(-4920,2670),Vector2(-4450,1700)],
+	[Vector2(1440,-4900),Vector2(2180,-4340),Vector2(2070,-3680),Vector2(2700,-3170),Vector2(3250,-2190),Vector2(3750,650)],
 	[Vector2(-11900, 850), Vector2(-10250, 200), Vector2(-8850, -650)], # Xisha dry riverbed
 ]
 
@@ -84,6 +90,7 @@ func _ready() -> void:
 	noise.seed = 20261229
 	noise.frequency = 0.00035
 	noise.fractal_octaves = 4
+	_trace_rivers()
 	_build_scene()
 	_build_terrain()
 	_build_sea()
@@ -184,16 +191,48 @@ func _gauss(x: float, z: float, cx: float, cz: float, sigma: float, amp: float) 
 	var dz := z - cz
 	return amp * exp(-(dx * dx + dz * dz) / (2.0 * sigma * sigma))
 
-func _river_distance(x: float, z: float) -> float:
-	var p := Vector2(x, z)
-	var best := 1e9
-	for river in RIVERS:
-		for i in river.size() - 1:
-			var a: Vector2 = river[i]
-			var b: Vector2 = river[i + 1]
-			var ab := b - a
-			var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
-			best = minf(best, p.distance_to(a + ab * t))
+var channels:Array=[]
+var river_cells:Dictionary={}
+
+func _trace_rivers():
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=9527
+	for route in RIVERS.slice(0,-1):
+		var knots:=PackedVector2Array([route[0]])
+		var direction:=1.0
+		for j in route.size()-1:
+			var a:Vector2=route[j]
+			var b:Vector2=route[j+1]
+			var normal:=(b-a).normalized().orthogonal()
+			var steps:=maxi(2,roundi(a.distance_to(b)/530))
+			for k in range(1,steps):
+				var scale:=minf(220,a.distance_to(b)/steps*.36)
+				knots.append(a.lerp(b,float(k)/steps)+normal*direction*scale*rng.randf_range(.45,1.12))
+				direction*=-1
+			knots.append(b)
+		var line:=PackedVector2Array([knots[0]])
+		for j in knots.size()-1:
+			var a:=knots[j]
+			var b:=knots[j+1]
+			var n:=ceili(a.distance_to(b)/55)
+			for k in range(1,n+1):
+				var point:=a.cubic_interpolate(b,knots[maxi(j-1,0)],knots[mini(j+2,knots.size()-1)],float(k)/n)
+				var prev:=line[-1]
+				line.append(point)
+				var low:=((prev.min(point)-Vector2.ONE*150)/256).floor()
+				var high:=((prev.max(point)+Vector2.ONE*150)/256).floor()
+				for x in range(int(low.x),int(high.x)+1):
+					for z in range(int(low.y),int(high.y)+1):
+						var cell:=Vector2i(x,z)
+						if not river_cells.has(cell): river_cells[cell]=[]
+						river_cells[cell].append([prev,point])
+		channels.append(line)
+
+func _river_distance(x:float,z:float) -> float:
+	var p:=Vector2(x,z)
+	var best:=INF
+	for segment in river_cells.get(Vector2i(floori(x/256),floori(z/256)),[]):
+		best=minf(best,p.distance_to(Geometry2D.get_closest_point_to_segment(p,segment[0],segment[1])))
 	return best
 
 func _raw_height(x: float, z: float) -> float:
@@ -203,10 +242,13 @@ func _raw_height(x: float, z: float) -> float:
 	for i in Towns.PROVINCES.size():
 		amp += weights[i] * float(PROVINCE_AMP[Towns.PROVINCES[i][0]])
 	var n := noise.get_noise_2d(x, z) * 0.5 + 0.5
-	var h := 14.0 + amp * (0.25 + 0.75 * n * n)
-	# Named relief. Celestial Peak is an inland summit (~950 m).
-	h += _gauss(x, z, 1450, 2250, 950, 880)          # Celestial Peak
-	h += _gauss(x, z, 900, -2150, 800, 400)          # Mount Song
+	var original := 14.0 + amp * (0.25 + 0.75 * n * n)
+	var interior:=1.0-smoothstep(-2500,-1150,maxf(absf(x)-WORLD_W*.5,absf(z)-WORLD_H*.5))
+	var h:=lerpf(original,14.0+amp*(.31+.47*n*n),interior)
+	# Roll off interior relief and preserve the original perimeter profile.
+	var relief_base:=h
+	h += _gauss(x, z, 1450, 2250, lerpf(950,1120,interior), 880)          # Celestial Peak
+	h += _gauss(x, z, 900, -2150, lerpf(800,970,interior), 400)          # Mount Song
 	h += _gauss(x, z, 5200, -2250, 1500, 470)        # Red Hills
 	h += _gauss(x, z, 6300, -7300, 1600, 600)        # Xuebei snow peaks
 	h += _gauss(x, z, -1800, 6600, 1900, 640)        # Nanling massif core
@@ -214,7 +256,8 @@ func _raw_height(x: float, z: float) -> float:
 	h += _gauss(x, z, -4300, 6100, 2700, 300)
 	# Xichuan rim mountains: a ring around the basin.
 	var rim_d := Vector2(x, z).distance_to(Vector2(-6200, 1200))
-	h += 460.0 * exp(-pow(rim_d - 2650.0, 2.0) / (2.0 * 620.0 * 620.0))
+	h += 460.0 * exp(-pow(rim_d - 2650.0, 2.0) / (2.0 * pow(lerpf(620,815,interior),2.0)))
+	h=lerpf(h,relief_base,.21*interior)
 	# Eastern Sea: land falls away east of Donghai.
 	var sea_t := smoothstep(10200.0, 11900.0, x)
 	h = lerpf(h, -34.0, sea_t)
@@ -281,7 +324,9 @@ func _frontier(x:float,z:float,base:float) -> float:
 			relief=610*smoothstep(.03,.51,fold+warp*.45)+90*ridge
 		else: # coastal stacks and channels
 			relief=530*smoothstep(.05,.52,fold+warp*.5)-75
-		h+=corner*relief
+		var to_lake:=Vector2(x,z).distance_to(LAKES[_lake_index(x,z)][0])
+		h+=corner*relief*smoothstep(1500,3300,to_lake)
+
 	var d := edge+broad*370+shoulder*95
 	var start := 40.0 if dx>dz and x>0 else -1150.0
 	var rise := smoothstep(start,1250,d)
@@ -306,13 +351,48 @@ func _lake_terrain(x:float,z:float,h:float) -> float:
 	var lake:Array = LAKES[_lake_index(x,z)]
 	var p := Vector2(x,z)-Vector2(lake[0])
 	var r := (p/Vector2(990,650)).length()
-	if r>1.88: return h
+	if r>4.0: return h
 	var level:float = lake[1]
 	var shore := r+clampf(noise.get_noise_2d(x*2,z*2)*.38,-.20,.20)
-	var bed := level+clampf((shore-1)*95,-32,45)
-	var result := lerpf(bed,h,smoothstep(1.53,1.88,r))
+	# Blend by distance in metres so the minor axis has no abrupt lip.
+	var metres := (r-1.0)*p.length()/maxf(r,.001)
+	var bed := level+clampf((shore-1)*50,-26,20)
+	var hills := 12.0*ranges.get_noise_2d(x*2,z*2)
+	var bank := bed+hills*smoothstep(260,700,metres)
+	var result := lerpf(bank,h,smoothstep(220,2050,metres))
 	var distance := p.distance_to(Vector2(0,-920*signf(z)))
-	return lerpf(level+15,result,smoothstep(215,350,distance))
+	return lerpf(level+15,result,smoothstep(185,395,distance))
+
+# Small river landmarks outside the gazetteer's settlement roster.
+const WAYSTATIONS := [
+	[Vector2(1740,790),"Reed Brush Pavilion","hall"],
+	[Vector2(3030,1150),"Willow Tea House","inn"],
+	[Vector2(2000,5900),"Camellia Lodge","inn"],
+	[Vector2(3600,5930),"Cloudbell Shrine","pagoda"],
+	[Vector2(5950,6500),"Kingfisher Lookout","tower"]
+]
+
+func _build_waystations():
+	for station in WAYSTATIONS:
+		var c:Vector2=station[0]
+		var site:=Vector3(c.x,height_at(c.x,c.y),c.y)
+		_add(station[2],0,1,Transform3D(Basis.IDENTITY,site))
+		for side in [-1,1]:
+			for row in [-1,0,1]:
+				var pos:=site+Vector3(side*30,0,row*21)
+				_add("house",0,0,Transform3D(Basis(Vector3.UP,-side*PI/2),pos))
+			_add("lamp",0,0,Transform3D(Basis.IDENTITY,site+Vector3(side*11,0,16)))
+		var label:=Label3D.new()
+		label.text=station[1]
+		label.fixed_size=true
+		label.pixel_size=.00085
+		label.font_size=42
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.modulate=Color("#bde6d9")
+		label.position=site+Vector3.UP*52
+		label.visibility_range_begin=130
+		label.visibility_range_end=3700
+		world.add_child(label)
 
 func _build_lakes():
 	for lake in LAKES:
@@ -367,7 +447,12 @@ func _terrain_sample(x:float,z:float) -> float:
 					closest = d-r
 					level = town_height[i]
 	h = lerpf(base,h,smoothstep(230,730,closest))
-	return lerpf(level,h,smoothstep(138.0,230.0,closest))
+	for station in WAYSTATIONS:
+		var c:Vector2=station[0]
+		var distance:=Vector2(x,z).distance_to(c)
+		if distance<395:
+			h=lerpf(_raw_height(c.x,c.y),h,smoothstep(172,395,distance))
+	return lerpf(level,h,smoothstep(138.0,355.0,closest))
 
 # -------------------------------------------------------------- terrain ---
 
@@ -389,7 +474,17 @@ func _terrain_colour(x: float, z: float, h: float, slope: float) -> Color:
 		col = col.lerp(Color(0.82, 0.85, 0.88), smoothstep(620.0, 880.0, h))  # snow caps
 	if slope > 0.55:
 		col = col.lerp(Color(0.42, 0.38, 0.34), smoothstep(0.55, 1.1, slope)) # rock faces
-	if h < 16.0 and _river_distance(x, z) < 46.0:
+	for station in WAYSTATIONS:
+		var offset:=Vector2(x,z)-Vector2(station[0])
+		var field:=(offset/Vector2(710,450)).length()
+		if field<1:
+			var band:=sin(offset.y*.019+offset.x*.005+grain*35)
+			var leaves:=Color("#477543").lerp(Color("#b3ae56"),band*.5+.5)
+			col=col.lerp(leaves,.78*(1-smoothstep(.55,1,field)))
+	var river_dist := _river_distance(x,z)
+	if h>2 and river_dist<130:
+		col=col.lerp(Color(.26,.46,.32),.58*(1.0-smoothstep(28,130,river_dist)))
+	if h < 16.0 and river_dist < 46.0:
 		col = Color(0.14, 0.32, 0.44)            # river water in the channel
 	return col
 
@@ -411,7 +506,7 @@ func _build_terrain() -> void:
 			var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
 			if gx<MARGIN or gz<MARGIN or gx>GRID_X+MARGIN or gz>GRID_Z+MARGIN:
 				var base := _raw_height(x,z) if maxf(absf(x)-WORLD_W*.5,absf(z)-WORLD_H*.5)<1700 else 0.0
-				row.append(_frontier(x,z,base))
+				row.append(_lake_terrain(x,z,_frontier(x,z,base)))
 			else:
 				row.append(_terrain_sample(x,z))
 		if gz>=MARGIN and gz<=GRID_Z+MARGIN:
@@ -557,9 +652,12 @@ func _build_roads_and_bridges():
 	squares.begin(Mesh.PRIMITIVE_TRIANGLES)
 	path.begin(Mesh.PRIMITIVE_TRIANGLES)
 	river.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in RIVERS.size()-1:
-		for j in RIVERS[i].size()-1:
-			_ribbon(river,RIVERS[i][j],RIVERS[i][j+1],32.0,.085)
+	for i in channels.size():
+		for j in channels[i].size()-1:
+			var start:Vector2=channels[i][j]
+			var end:Vector2=channels[i][j+1]
+			var overlap:Vector2=(end-start).normalized()*6
+			_ribbon(river,start-overlap,end+overlap,46.0 if i<8 else 26.0,.10)
 	town_links = _road_pairs()
 	for pair in town_links:
 		var ta:Array = Towns.TOWNS[pair[0]]
@@ -579,10 +677,11 @@ func _build_roads_and_bridges():
 					var bucket:Array = road_cells[cell]
 					if bucket.is_empty() or bucket.back()!=edge: bucket.append(edge)
 		_ribbon(path,a,b,8.0 if ta[2] in ["main","big"] else 5.0,.16)
-		for i in RIVERS.size()-1:
-			for j in RIVERS[i].size()-1:
-				var hit = Geometry2D.segment_intersects_segment(a,b,RIVERS[i][j],RIVERS[i][j+1])
+		for i in channels.size():
+			for j in channels[i].size()-1:
+				var hit = Geometry2D.segment_intersects_segment(a,b,channels[i][j],channels[i][j+1])
 				if hit!=null:
+					if not bridge_sites.is_empty() and bridge_sites[-1][0].distance_to(hit)<8: continue
 					_bridge(hit,(b-a).normalized())
 	for t in Towns.TOWNS:
 		var center := Vector2(t[4],t[5])
@@ -595,7 +694,11 @@ func _build_roads_and_bridges():
 	for tool in [path,river,squares]:
 		var mi := MeshInstance3D.new()
 		mi.mesh=tool.commit()
-		var mat := _mat(Color.WHITE if tool!=river else Color("418994"))
+		var mat := _mat(Color.WHITE if tool!=river else Color("4197b4"))
+		if tool==river:
+			mat.emission_enabled=true
+			mat.emission=Color("205775")
+			mat.emission_energy_multiplier=.45
 		if tool==path: mat.albedo_texture=preload("res://assets/ground/packed_earth.png")
 		if tool==squares: mat.albedo_texture=preload("res://assets/ground/stone.png")
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -735,7 +838,7 @@ func _build_towns():
 			var offset := Vector2(rng.randi_range(-cells,cells),rng.randi_range(-cells,cells))*12
 			if offset.length()>radius-8 or offset.length()<32 or absf(offset.x)<6 or absf(offset.y)<6: continue
 			var p := centre+offset
-			if road_distance(p)<9.8 or _river_distance(p.x,p.y)<23 or not free_lot(p,11.8): continue
+			if road_distance(p)<9.8 or _river_distance(p.x,p.y)<29 or not free_lot(p,11.8): continue
 			var y := height_at(p.x,p.y)
 			var angle := atan2(-offset.x,-offset.y)
 			var basis := Basis(Vector3.UP,snappedf(angle,PI/2))*Basis.from_scale(Vector3.ONE*rng.randf_range(.89,1.08))
@@ -765,7 +868,7 @@ func _build_towns():
 			var p := centre+dir*radius
 			var basis := Basis(Vector3.UP,atan2(dir.x,dir.y))
 			var spot := Vector3(p.x,height_at(p.x,p.y),p.y)
-			if _river_distance(p.x,p.y)<24: continue
+			if _river_distance(p.x,p.y)<30: continue
 			if j % (n >> 2) == 0:
 				if road_distance(p)>10:
 					_add("gate",region if rank==0 else 0,rank,Transform3D(basis.scaled_local(Vector3(2.0,1,1)),spot))
@@ -791,6 +894,7 @@ func _build_towns():
 			var base := Vector3(p.x,height_at(p.x,p.y)+.19,p.y)
 			lantern_points.append(base+Vector3(.58,2.60,0))
 			_add("lamp",0,0,Transform3D(Basis.IDENTITY,base))
+	_build_waystations()
 	_build_lakes()
 	_flush()
 
@@ -820,12 +924,14 @@ func _build_trees():
 		var density:float = [.35,.95,.55,1.0,.5,.04,.18,.9,.4][region]
 		if attempt>=11000 and rng.randf()>density: continue
 		var y := height_at(x,z)
-		if y<3 or y>850 or _river_distance(x,z)<22 or road_distance(Vector2(x,z))<7: continue
+		if y<3 or y>850 or _river_distance(x,z)<26 or road_distance(Vector2(x,z))<7: continue
 		var lake:Array=LAKES[_lake_index(x,z)]
 		var offset:=Vector2(x,z)-Vector2(lake[0])
 		if absf(offset.x)<1420 and absf(offset.y)<930 and y<lake[1]+2: continue
 		if offset.distance_to(Vector2(0,-920*signf(z)))<80: continue
 		var near_town := false
+		for station in WAYSTATIONS:
+			if Vector2(x,z).distance_to(station[0])<60: near_town=true
 		var cell := Vector2i(floori(x/900),floori(z/900))
 		for dx in range(-1,2):
 			for dz in range(-1,2):
@@ -855,6 +961,19 @@ func _build_trees():
 			var h := rng.randf_range(5.2,8.0) if tall else rng.randf_range(.55,1.0)
 			groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*h),Vector3(p.x,height_at(p.x,p.y)+h*.48,p.y)))
 			if tall: tree_count+=1
+	# Parallel orchard rows leave the central courtyard and water clear.
+	for station in WAYSTATIONS:
+		var c:Vector2=station[0]
+		var tex:=Regions.path(1,"tree_a")
+		if not groups.has(tex): groups[tex]=[]
+		for row in range(-9,10):
+			for column in range(-16,17):
+				var p:=c+Vector2(column*13,row*17).rotated(.28)
+				if p.distance_to(c)<70 or road_distance(p)<9 or _river_distance(p.x,p.y)<32: continue
+				var size:=rng.randf_range(5.5,8.5)
+				var spot:=Vector3(p.x,height_at(p.x,p.y)+size*.48,p.y)
+				groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*size),spot))
+				tree_count+=1
 	for tex in groups:
 		var mesh := QuadMesh.new()
 		mesh.size=Vector2(1.5 if "tuft" in tex else .89,1)
@@ -882,7 +1001,7 @@ func _build_labels() -> void:
 		label.outline_size = 10
 		label.outline_modulate = Color(0.08, 0.07, 0.06, 0.9)
 		label.position = Vector3(float(t[4]), height_at(t[4],t[5]) + (95.0 if t[2] == "main" else 65.0), float(t[5]))
-		label.visibility_range_end = float(TIER_LABEL_RANGE[t[2]])
+		label.visibility_range_end = minf(6700,float(TIER_LABEL_RANGE[t[2]]))
 		label.visibility_range_end_margin = 900.0
 		label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		world.add_child(label)
@@ -1095,6 +1214,9 @@ func _update_camera(_delta: float) -> void:
 	else:
 		camera.position = cam_pos
 	camera.rotation = Vector3(pitch, yaw, 0)
+	# Keep the depth buffer precise enough to resolve roads and water from orbit.
+	var altitude:=camera.position.y-height_at(camera.position.x,camera.position.z)
+	camera.near=.15 if player_mode else clampf(altitude*.025,.15,240)
 
 func _update_light_pool() -> void:
 	# Put the pooled omni lights on the lantern points nearest the camera.

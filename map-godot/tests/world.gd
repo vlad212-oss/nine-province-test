@@ -25,7 +25,18 @@ func run():
 	print("player ",g.player_pos," nearest ",g._nearest_town(g.player_pos))
 	if reached.size()!=180 or total!=12960 or g.bridge_sites.is_empty() or g.tree_count==0 or g.lantern_points.is_empty():
 		failed=true
+	if g.channels.size()!=13: failed=true
+	for station in g.WAYSTATIONS:
+		var site:Vector2=station[0]
+		var y=g.height_at(site.x,site.y)
+		if g._river_distance(site.x,site.y)<80: failed=true
+		for side in [-30,30]:
+			for row in [-21,0,21]:
+				if absf(g.height_at(site.x+side,site.y+row)-y)>.1:
+					print("Unlevel site ",station[1])
+					failed=true
 	for b in g.bridge_sites:
+		if g._river_distance(b[0].x,b[0].y)>.05: failed=true
 		var y=g.walk_height(b[0].x,b[0].y)
 		if not is_finite(y) or y < b[2][6]-.001:
 			failed=true
@@ -49,6 +60,18 @@ func run():
 	for lake in g.LAKES:
 		var c:Vector2=lake[0]
 		var margin:=INF
+		var steepest:=0.0
+		for i in 180:
+			var dir:=Vector2.from_angle(i*TAU/180)
+			var radius:=1.0/(dir/Vector2(990,650)).length()
+			var last:=lake[1] as float
+			for j in range(-300,861,40):
+				var point:=c+dir*(radius+j)
+				var h:float=g.height_at(point.x,point.y)
+				if j>-300: steepest=maxf(steepest,absf(h-last)/40)
+				last=h
+		print("Max bank grade ",steepest)
+		if steepest>.55: failed=true
 		for i in 360:
 			var p:=c+Vector2.from_angle(i*TAU/360)*Vector2(1400,920)
 			margin=minf(margin,g.height_at(p.x,p.y)-lake[1])
