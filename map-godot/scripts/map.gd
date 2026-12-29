@@ -761,11 +761,224 @@ func _road_pairs() -> Array:
 			if not loops and pairs.size()==points.size()-1: break
 	return pairs
 
-var roads: Array = []
+var roads: Array = []        # straight pieces, as [from, to]
+var road_lines: Array = []   # [town pair, points from square to square]
 var bridge_sites: Array = []
 var road_cells := {}
 var town_links := []
 
+
+# Straight roads steeper than this look for a gentler way round.
+const MAX_GRADE := .30
+const ROUTE_STEP := 70.0
+const ROUTE_MARGIN := 9   # extra search cells around the two gates
+const ROUTE_MOVES := [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),
+	Vector2i(1,1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(-1,-1),
+	Vector2i(2,1),Vector2i(2,-1),Vector2i(-2,1),Vector2i(-2,-1),
+	Vector2i(1,2),Vector2i(1,-2),Vector2i(-1,2),Vector2i(-1,-2)]
+
+func road_grade(a:Vector2,b:Vector2) -> float:
+	var n := maxi(1,ceili(a.distance_to(b)/35))
+	var last := height_at(a.x,a.y)
+	var steepest := 0.0
+	for i in range(1,n+1):
+		var p := a.lerp(b,float(i)/n)
+		var h := height_at(p.x,p.y)
+		steepest=maxf(steepest,absf(h-last)*n/a.distance_to(b))
+		last=h
+	return steepest
+
+## Finds a gentle path between two gates. Leaves both towns straight through
+## their gates and never crosses a road that is already laid.
+func _route(pair:Array) -> PackedVector2Array:
+	var ta:Array = Towns.TOWNS[pair[0]]
+	var tb:Array = Towns.TOWNS[pair[1]]
+	var a := Vector2(ta[4],ta[5])
+	var b := Vector2(tb[4],tb[5])
+	var straight := PackedVector2Array([a,b])
+	if road_grade(a,b)<=MAX_GRADE: return straight
+	var dir := a.direction_to(b)
+	var start:Vector2 = a+dir*(TIER_FOOTPRINT[ta[2]]*.5+30)
+	var goal:Vector2 = b-dir*(TIER_FOOTPRINT[tb[2]]*.5+30)
+	var side := dir.orthogonal()
+	var columns := ceili(start.distance_to(goal)/ROUTE_STEP)
+	if columns<2: return straight
+	var stride:float = start.distance_to(goal)/columns
+	var target := Vector2i(columns,0)
+	var walls := _obstacles(a,b,start,goal)
+	var best := {Vector2i.ZERO:0.0}
+	var came := {}
+	var closed := {}
+	var spots := {}   # cell -> [position, height, blocked, near water]
+	var queue := [[0.0,0,Vector2i.ZERO]]
+	var order := 0
+	while not queue.is_empty():
+		var cell:Vector2i = _pop(queue)[2]
+		if closed.has(cell): continue
+		closed[cell]=true
+		if cell==target: break
+		var here:Array = _route_spot(cell,start,dir,side,stride,walls,spots,target)
+		for move in ROUTE_MOVES:
+			var next:Vector2i = cell+move
+			if closed.has(next): continue
+			if next.x<-ROUTE_MARGIN or next.x>columns+ROUTE_MARGIN or absi(next.y)>ROUTE_MARGIN+columns/2: continue
+			var there:Array = _route_spot(next,start,dir,side,stride,walls,spots,target)
+			if there[2]: continue
+			var length:float = here[0].distance_to(there[0])
+			var middle:Vector2 = (here[0]+there[0])*.5
+			var h := height_at(middle.x,middle.y)
+			var grade := maxf(absf(h-here[1]),absf(there[1]-h))*2/length
+			var price := length*(1+pow(grade/.22,3)+(2.5 if there[3] else 0.0))
+			if came.has(cell):
+				var before:Vector2i = cell-came[cell]
+				price+=length*.35*absf(Vector2(before).angle_to(Vector2(move)))
+			var total:float = best[cell]+price
+			if total>=best.get(next,INF): continue
+			var crossed := false
+			for wall in walls[1]:
+				if Geometry2D.segment_intersects_segment(here[0],there[0],wall[0],wall[1])!=null:
+					crossed=true
+					break
+			if crossed: continue
+			best[next]=total
+			came[next]=cell
+			order+=1
+			_push(queue,[total+there[0].distance_to(goal),order,next])
+	if not came.has(target): return straight
+	var points := PackedVector2Array([b,goal])
+	var step:Vector2i = came[target]
+	while step!=Vector2i.ZERO:
+		points.append(spots[step][0])
+		step=came[step]
+	points.append(start)
+	points.append(a)
+	points.reverse()
+	var line := _smooth(points)
+	# Keep the straight road where winding would not help.
+	return line if _line_grade(line)<_line_grade(straight)*.85 else straight
+
+func _line_grade(line:PackedVector2Array) -> float:
+	var steepest := 0.0
+	for i in line.size()-1: steepest=maxf(steepest,road_grade(line[i],line[i+1]))
+	return steepest
+
+func _obstacles(a:Vector2,b:Vector2,start:Vector2,goal:Vector2) -> Array:
+	var centre := (a+b)*.5
+	var reach := a.distance_to(b)*.8+900
+	var circles := []
+	for t in Towns.TOWNS:
+		var c := Vector2(t[4],t[5])
+		if c.distance_to(centre)<reach: circles.append([c,float(TIER_FOOTPRINT[t[2]])*.5+27])
+	for station in WAYSTATIONS: circles.append([station[0],85.0])
+	var lines := []
+	for edge in roads:
+		# Roads that share a town start at its square, away from this search.
+		if Geometry2D.get_closest_point_to_segment(centre,edge[0],edge[1]).distance_to(centre)<reach: lines.append(edge)
+	return [circles,lines]
+
+func _route_spot(cell:Vector2i,start:Vector2,dir:Vector2,side:Vector2,stride:float,walls:Array,spots:Dictionary,target:Vector2i) -> Array:
+	if spots.has(cell): return spots[cell]
+	var p := start+dir*cell.x*stride+side*cell.y*stride
+	var blocked := absf(p.x)>WORLD_W*.5-60 or absf(p.y)>WORLD_H*.5-60
+	if cell!=Vector2i.ZERO and cell!=target:
+		for circle in walls[0]:
+			if p.distance_to(circle[0])<circle[1]: blocked=true
+		var lake:Array = LAKES[_lake_index(p.x,p.y)]
+		if ((p-Vector2(lake[0]))/Vector2(1450,970)).length()<1: blocked=true
+		for wall in walls[1]:
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p,wall[0],wall[1]))<14: blocked=true
+	spots[cell]=[p,height_at(p.x,p.y),blocked,_river_distance(p.x,p.y)<45]
+	return spots[cell]
+
+# Rounds the corners but keeps the first and last leg straight for the gates.
+func _smooth(points:PackedVector2Array) -> PackedVector2Array:
+	var line := PackedVector2Array([points[0],points[1]])
+	for i in range(1,points.size()-2):
+		var p := points[i]
+		var q := points[i+1]
+		if i>1: line.append(p.lerp(q,.25))
+		if i<points.size()-3: line.append(p.lerp(q,.75))
+	line.append(points[-2])
+	line.append(points[-1])
+	return line
+
+# Small binary heap; sorting the whole queue each step is far too slow.
+func _push(heap:Array,item:Array):
+	heap.append(item)
+	var i := heap.size()-1
+	while i>0:
+		var up := (i-1)>>1
+		if heap[up][0]<=heap[i][0]: break
+		var swap:Array = heap[up]
+		heap[up]=heap[i]
+		heap[i]=swap
+		i=up
+
+func _pop(heap:Array) -> Array:
+	var top:Array = heap[0]
+	var last:Array = heap.pop_back()
+	if heap.is_empty(): return top
+	heap[0]=last
+	var i := 0
+	while true:
+		var child := i*2+1
+		if child>=heap.size(): break
+		if child+1<heap.size() and heap[child+1][0]<heap[child][0]: child+=1
+		if heap[i][0]<=heap[child][0]: break
+		var swap:Array = heap[child]
+		heap[child]=heap[i]
+		heap[i]=swap
+		i=child
+	return top
+
+# A bridge deck is 60 m long and straight, so the road over it must be too.
+func _straighten_crossings(line:PackedVector2Array) -> PackedVector2Array:
+	if line.size()<3: return line
+	for attempt in 6:
+		var fixed := false
+		for i in line.size()-1:
+			var hit:Variant = _water_crossing(line[i],line[i+1])
+			if hit==null: continue
+			var dir := line[i].direction_to(line[i+1])
+			if line[i].distance_to(hit)>=31 and line[i+1].distance_to(hit)>=31: continue
+			var before := hit as Vector2-dir*34
+			var after := hit as Vector2+dir*34
+			var result := PackedVector2Array()
+			for j in line.size():
+				if j==i+1:
+					result.append(before)
+					result.append(after)
+				# Drop the bends that would sit on the deck, never the ends.
+				var fixed_point := j<2 or j>line.size()-3
+				if fixed_point or line[j].distance_to(hit)>52: result.append(line[j])
+			if result.size()==line.size() and result==line: continue
+			line=result
+			fixed=true
+			break
+		if not fixed: break
+	return line
+
+# Where a road would cross itself, skip the loop.
+func _cut_loops(line:PackedVector2Array) -> PackedVector2Array:
+	var i := 0
+	while i<line.size()-3:
+		for j in range(line.size()-2,i+1,-1):
+			var hit:Variant = Geometry2D.segment_intersects_segment(line[i],line[i+1],line[j],line[j+1])
+			if hit==null: continue
+			var short := line.slice(0,i+1)
+			short.append(hit)
+			short.append_array(line.slice(j+1))
+			line=short
+			break
+		i+=1
+	return line
+
+func _water_crossing(a:Vector2,b:Vector2) -> Variant:
+	var middle := (a+b)*.5
+	for segment in river_cells.get(Vector2i((middle/256).floor()),[]):
+		var hit:Variant = Geometry2D.segment_intersects_segment(a,b,segment[0],segment[1])
+		if hit!=null: return hit
+	return null
 
 func road_distance(p:Vector2) -> float:
 	var best := INF
@@ -816,30 +1029,21 @@ func _build_roads_and_bridges():
 			var overlap:Vector2=(end-start).normalized()*6
 			_ribbon(river,start-overlap,end+overlap,46.0 if i<8 else 26.0,.10)
 	town_links = _road_pairs()
+	# Gentle roads first, so the winding ones can find a way between them.
+	var order := []
 	for pair in town_links:
 		var ta:Array = Towns.TOWNS[pair[0]]
 		var tb:Array = Towns.TOWNS[pair[1]]
-		var a := Vector2(ta[4],ta[5])
-		var b := Vector2(tb[4],tb[5])
-		var edge := [a,b]
-		roads.append(edge)
-		var steps := ceili(a.distance_to(b)/64)
-		for j in steps+1:
-			var p := a.lerp(b,float(j)/steps)
-			var key := Vector2i(floori(p.x/128),floori(p.y/128))
-			for dx in range(-1,2):
-				for dz in range(-1,2):
-					var cell := key+Vector2i(dx,dz)
-					if not road_cells.has(cell): road_cells[cell]=[]
-					var bucket:Array = road_cells[cell]
-					if bucket.is_empty() or bucket.back()!=edge: bucket.append(edge)
-		_ribbon(path,a,b,8.0 if ta[2] in ["main","big"] else 5.0,.16)
-		for i in channels.size():
-			for j in channels[i].size()-1:
-				var hit = Geometry2D.segment_intersects_segment(a,b,channels[i][j],channels[i][j+1])
-				if hit!=null:
-					if not bridge_sites.is_empty() and bridge_sites[-1][0].distance_to(hit)<8: continue
-					_bridge(hit,(b-a).normalized())
+		var steepness := road_grade(Vector2(ta[4],ta[5]),Vector2(tb[4],tb[5]))
+		order.append([steepness if steepness>MAX_GRADE else 0.0,order.size(),pair])
+	order.sort()
+	for entry in order:
+		var pair:Array = entry[2]
+		var line := _cut_loops(_straighten_crossings(_route(pair)))
+		road_lines.append([pair,line])
+		var width := 8.0 if Towns.TOWNS[pair[0]][2] in ["main","big"] else 5.0
+		for k in line.size()-1:
+			_lay_road(path,line[k],line[k+1],width)
 	for t in Towns.TOWNS:
 		var center := Vector2(t[4],t[5])
 		_ribbon(squares,center-Vector2(22,0),center+Vector2(22,0),44,.19)
@@ -856,6 +1060,29 @@ func _build_roads_and_bridges():
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		mi.material_override=mat
 		world.add_child(mi)
+
+func _lay_road(path:SurfaceTool,a:Vector2,b:Vector2,width:float):
+	var edge := [a,b]
+	roads.append(edge)
+	var steps := ceili(a.distance_to(b)/64)
+	for j in steps+1:
+		var p := a.lerp(b,float(j)/steps)
+		var key := Vector2i(floori(p.x/128),floori(p.y/128))
+		for dx in range(-1,2):
+			for dz in range(-1,2):
+				var cell := key+Vector2i(dx,dz)
+				if not road_cells.has(cell): road_cells[cell]=[]
+				var bucket:Array = road_cells[cell]
+				if bucket.is_empty() or bucket.back()!=edge: bucket.append(edge)
+	# Overlap the bends slightly so no gap opens on the outside.
+	var lap := a.direction_to(b)*width*.25
+	_ribbon(path,a-lap,b+lap,width,.16)
+	for i in channels.size():
+		for j in channels[i].size()-1:
+			var hit = Geometry2D.segment_intersects_segment(a,b,channels[i][j],channels[i][j+1])
+			if hit!=null:
+				if not bridge_sites.is_empty() and bridge_sites[-1][0].distance_to(hit)<8: continue
+				_bridge(hit,(b-a).normalized())
 
 func _bridge(center:Vector2,dir:Vector2):
 	var side := Vector2(-dir.y,dir.x)

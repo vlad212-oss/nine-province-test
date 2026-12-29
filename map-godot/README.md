@@ -18,7 +18,7 @@ Town data lives in scripts/towns.gd.
   vertex colours, relief x1.2 feel, inland Celestial Peak at ~950 m,
   Nanling massif with a softer west flank, rivers running downhill, eastern sea.
 - Snowy border ranges enclose the Eastern Sea. The corners feature sandstone terraces, glacial ridges, karst hills and coastal stacks with scattered groves.
-- Connected roads follow terrain triangles. Raised stone bridges carry
+- Connected roads follow terrain triangles and wind around steep ground. Raised stone bridges carry
   the walking surface over river crossings.
 - 12,960 houses and inns, tiered walls, open gates, market stalls,
   capital pavilions and big-city pagodas. Nearby buildings use detailed
