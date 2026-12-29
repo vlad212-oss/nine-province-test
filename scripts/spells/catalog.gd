@@ -182,7 +182,7 @@ const EFFECTS = {
 var known:Dictionary={1:true,2:true,3:true}
 const SLOTS:=9
 var slots:Array=[1,2,3,0,0,0,0,0,0]   # quick keys, 0 is empty
-var ready:=1                          # the spell a click will cast
+var ready:=1                          # the spell F will cast
 var file:="user://nine_provinces_spells.cfg"
 
 func restore():

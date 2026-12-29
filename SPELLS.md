@@ -4,13 +4,11 @@ Spells work in the open world (player mode) and in the spirit arena.
 
 | Key | Action |
 |---|---|
-| Left click or F | Cast the readied spell |
+| F | Cast the readied spell |
 | Q or Backspace | Freeze time and choose from every spell you know |
 | 1 – 9 | Ready the spell on that quick key |
 | Mouse wheel | Next or previous quick spell (open world) |
 | B | Technique archive: learn new spells |
-
-In the open world, the first click captures the mouse. After that, clicks cast.
 
 **The spell menu.** Nothing moves while it is open. Click a spell, or select it and press Enter, to ready it. Left and Right change school. Press 1 – 9 to put the selected spell on a quick key. The readied spell and the quick keys are saved.
 

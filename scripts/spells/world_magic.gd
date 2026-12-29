@@ -83,9 +83,6 @@ func _gather(from:Vector3):
 
 func handle(event:InputEvent) -> bool:
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index==MOUSE_BUTTON_LEFT and g.mouse_captured:
-			cast()
-			return true
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			book.cycle(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
 			return true

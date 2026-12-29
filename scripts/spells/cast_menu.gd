@@ -1,6 +1,6 @@
 extends Control
-## Time stands still while this is open. Choosing a spell readies it; the next
-## click in the world or the arena casts it.
+## Time stands still while this is open. Choosing a spell readies it, and F
+## casts it in the world or the arena.
 const Book=preload("res://scripts/spells/catalog.gd")
 const Fx=preload("res://scripts/spells/spell_fx.gd")
 const ROWS:=13

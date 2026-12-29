@@ -44,7 +44,7 @@ Player mode (Tab or V to switch; first spawn south of Greenstream):
 
 - WASD move, mouse look, Shift sprint (9 m/s vs 5 m/s walk),
   Space jump, CapsLock or double-tap Shift = qi-run (30 m/s)
-- Left-click or F casts the readied spell, Q freezes time to choose one,
+- F casts the readied spell, Q freezes time to choose one,
   1-9 and the mouse wheel use the quick keys (see SPELLS.md)
 - Terrain following at 1.7 m eye height; switching back to free cam
   keeps your position. F2 toggles the FPS counter (60 FPS cap).

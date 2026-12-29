@@ -372,7 +372,7 @@ func paint(ui):
 	var chosen:Array=Book.DATA[book.ready]
 	ui.text_at(chosen[0]+"   ·   "+("%.1fs"%timers[book.ready] if timers[book.ready]>0 else "%d qi"%chosen[3]),606,20,GOLD)
 	Fx.quick_bar(ui,book,self,628)
-	ui.text_at("Spirit %d / 5      Qi %d / 100       Click or F   Cast       Q   Choose spell       Space   Jump       Esc   Retreat"%[health,int(qi)],695,19,CYAN)
+	ui.text_at("Spirit %d / 5      Qi %d / 100       F   Cast       Q   Choose spell       Space   Jump       Esc   Retreat"%[health,int(qi)],695,19,CYAN)
 	if time<.65:
 		ui.draw_rect(Rect2(0,0,1200,720),Color(CYAN,.85*(1-time/.65)))
 		ui.circle(Vector2(600,360),time*1140,GOLD,5)

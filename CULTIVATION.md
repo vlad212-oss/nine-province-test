@@ -27,7 +27,7 @@ Seven major trials and ten minor trials lead to combat. A minor encounter occurs
 Press **Enter** to cross into a separate first-person arena. The map stays paused until you leave cultivation. The floating court renders at 400×240 with a full-resolution qi layer. To try it directly, press **C**, **P**, **F**, then **Enter**.
 
 - Move with **WASD**, aim with the mouse, sprint with **Shift**, and jump with **Space**. **Caps Lock** or double-tapping **Shift** toggles qi-run.
-- Left-click or press **F** to cast the readied spell. **1–9** readies a quick spell and **Q** freezes time to choose from every spell you know.
+- Press **F** to cast the readied spell. **1–9** readies a quick spell and **Q** freezes time to choose from every spell you know.
 - **Esc** retreats to the original map position. After victory or defeat, **Esc** returns from the results screen.
 
 | Key | Technique | Qi | Damage | Cooldown |

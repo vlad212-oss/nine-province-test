@@ -63,6 +63,14 @@ func run():
 	check(g.time>clock,"Time runs again")
 	press(KEY_2)
 	check(m.book.ready==2,"Quick key")
+	g.mouse_captured=true
+	var click:=InputEventMouseButton.new()
+	click.button_index=MOUSE_BUTTON_LEFT
+	click.pressed=true
+	root.push_input(click,true)
+	check(m.shots.is_empty() and m.timers[2]==0,"A click must not cast")
+	press(KEY_F)
+	check(m.timers[2]>0,"F casts")
 	g.set_process(false)
 
 	# Every spell, cast at a dummy with a second one close by.

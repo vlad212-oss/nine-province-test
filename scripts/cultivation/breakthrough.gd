@@ -93,9 +93,6 @@ func handle(event:InputEvent):
 		if event is InputEventMouseMotion:
 			fight.aim(event.relative)
 			return
-		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-			fight.cast()
-			return
 	if not event is InputEventKey or event.echo: return
 	var code:int=event.physical_keycode
 	if code==KEY_ESCAPE and event.pressed:
@@ -200,7 +197,7 @@ func _draw():
 		text_at("The spiritual plane opens",186,36,GOLD)
 		text_at(SpiritPlane.NAMES[fight.tier] if major else "Restless shades",263,34,RED)
 		text_at("WASD   Move      Mouse   Aim      Shift   Sprint      Space   Jump",352,22)
-		text_at("Click or F   Cast      1 – 9   Quick spells      Q   Freeze time and choose",402,20)
+		text_at("F   Cast      1 – 9   Quick spells      Q   Freeze time and choose",402,20)
 		text_at("Ready:   "+fight.book.DATA[fight.book.ready][0]+"          B   Learn spells",440,20,GOLD)
 		text_at("Enter   Cross the veil          Esc   Retreat",609,24,JADE)
 		return

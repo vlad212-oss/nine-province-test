@@ -1664,7 +1664,7 @@ func _build_hud() -> void:
 
 func _refresh_help() -> void:
 	if player_mode:
-		help_label.text = "PLAYER  Click or F cast · Q choose spell · 1–9 quick spells · B learn spells · E trade · Shift sprint · Space jump · CapsLock qi-run · C cultivate · Tab free cam"
+		help_label.text = "PLAYER  F cast · Q choose spell · 1–9 quick spells · B learn spells · E trade · Shift sprint · Space jump · CapsLock qi-run · C cultivate · Tab free cam"
 	else:
 		help_label.text = "FREE CAM  B spells · WASD fly · mouse look · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · C cultivate · F2 FPS"
 
