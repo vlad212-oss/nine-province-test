@@ -4,6 +4,8 @@ func _initialize():
 
 func run():
 	var g=load("res://main.tscn").instantiate()
+	g.market.save_path="user://world_test_bag.cfg"
+	preload("res://scripts/safe_save.gd").erase(g.market.save_path)
 	root.add_child(g)
 	await process_frame
 	var failed=false
@@ -159,11 +161,11 @@ func run():
 	for key in [KEY_E,KEY_B,KEY_B,KEY_B,KEY_ESCAPE]:
 		event.physical_keycode=key
 		if not market.handle(event,door): failed=true
-	if market.silver!=32 or market.bag.get("Iron jian")!=2 or market.active!=-1: failed=true
+	if market.copper!=600 or market.bag.get("Iron jian")!=2 or market.active!=-1: failed=true
 	for key in [KEY_E,KEY_DOWN,KEY_DOWN,KEY_S,KEY_S,KEY_S,KEY_ESCAPE]:
 		event.physical_keycode=key
 		market.handle(event,market.sites[2][2])
-	if market.silver!=72 or not market.bag.is_empty() or market.active!=-1: failed=true
+	if market.copper!=1440 or not market.bag.is_empty() or market.active!=-1: failed=true
 	var terrain=g.world.get_node("FrontierTerrain")
 	var data=terrain.mesh.surface_get_arrays(0)
 	var vertices:PackedVector3Array=data[Mesh.ARRAY_VERTEX]

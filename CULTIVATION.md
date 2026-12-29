@@ -16,9 +16,31 @@ Press **P** at the ready screen for practice. Use the left and right arrows to b
 
 A major success enters the first stage of a realm. The next eight advances in each nine-layer realm use that realm's stage game. Foundation, Nascent Soul and Mahayana progress through Early, Middle, Late and Perfect. Golden Core uses Cracked, Whole and Radiant as sequential stages for this prototype. The complete path has 27 minor advances and seven major crossings.
 
-Progress saves locally to `user://nine_provinces_cultivation.cfg` after a successful progression trial. Practice has no save effects. Cultivation progress does not change overworld attributes or inventory.
+Progress saves locally to `user://nine_provinces_cultivation.cfg` after a successful progression trial. Practice has no save effects.
 
 Run `godot --headless --script tests/cultivation.gd` after importing the project to test progression using a separate test save.
+
+## Qi and realms
+
+You need enough gathered qi before you can try to advance. A breakthrough does not use the qi up, and failing costs none.
+
+| Realm | Qi to enter | Spell damage | Qi for casting | Spirit points |
+|---|---:|---:|---:|---:|
+| Mortal | 0 | ×1 | 100 | 5 |
+| Body Tempering | 50 | ×1.3 | 120 | 5 |
+| Qi Condensation | 500 | ×1.7 | 150 | 6 |
+| Foundation Establishment | 1,500 | ×2.3 | 200 | 7 |
+| Golden Core | 4,000 | ×3 | 260 | 8 |
+| Nascent Soul | 10,000 | ×4 | 340 | 9 |
+| Mahayana | 25,000 | ×5.5 | 440 | 10 |
+| Ascension | 60,000 | ×8 | 600 | 12 |
+
+Layers and stages are spaced evenly between two realms, for the qi needed as well as for damage and casting qi. Damage grows like beast health, so a beast of your own realm always takes about the same number of hits.
+
+- **Meditate:** press **M** in the world. You gather 2 qi per second, and up to 16 where strong beasts live, such as Celestial Peak. Moving, casting or being hit ends it.
+- **Beat spirit beasts:** 5, 15, 40, 120, 350, 900, 2,500 or 6,000 qi, from Mortal to Ascension.
+
+The numbers are at the top of `scripts/cultivation/breakthrough.gd` and `scripts/spells/world_magic.gd`. Trials in the spiritual plane are the same for everyone.
 
 ## Spiritual plane
 

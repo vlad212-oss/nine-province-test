@@ -18,6 +18,7 @@ var mark:=0.0
 var burn:=0.0
 var poison:=0.0
 var next_tick:=0.0
+var potency:=1.0   # strength of the one who set the burn or poison
 var number:=""
 var number_time:=0.0
 var sprite:Sprite3D
@@ -94,7 +95,7 @@ func tick(dt:float):
 		next_tick-=dt
 		if next_tick<=0:
 			next_tick+=.5
-			var amount:=(4 if burn>0 else 0)+(3 if poison>0 else 0)
+			var amount:=roundi(((4 if burn>0 else 0)+(3 if poison>0 else 0))*potency)
 			hp-=amount
 			idle=0
 			number="−%d"%amount

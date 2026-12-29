@@ -56,12 +56,32 @@ func duel():
 		ui._process(1.0/60)
 
 func run():
-	if FileAccess.file_exists(PATH): DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	preload("res://scripts/safe_save.gd").erase(PATH)
 	ui.save_path=PATH
 	root.add_child(ui)
 	ui.set_process(false)
 	ui.open()
 	await process_frame
+	# Without enough qi there is no attempt.
+	press(KEY_ENTER)
+	if ui.mode!=UI.Mode.READY or ui.needed()!=50:
+		push_error("Began without enough qi")
+		quit(1)
+		return
+	var last:=0.0
+	for r in 7:
+		for s in T.COUNTS[r]:
+			ui.realm=r
+			ui.stage=s
+			if ui.needed()<=last:
+				push_error("Qi needed does not grow")
+				quit(1)
+				return
+			last=ui.needed()
+	if last!=60000: quit(1); return
+	ui.realm=0
+	ui.stage=0
+	ui.gathered=60000
 	press(KEY_ENTER)
 	for i in 2:
 		press(KEY_SPACE)
@@ -143,5 +163,5 @@ func run():
 	press(KEY_P)
 	if ui.realm!=7 or ui.practice!=-1: quit(1); return
 	print("Completed ",count," breakthroughs including ",visions," visions")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	preload("res://scripts/safe_save.gd").erase(PATH)
 	quit(0 if count==34 and visions==7 and fights==17 else 1)

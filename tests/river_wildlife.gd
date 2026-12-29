@@ -12,6 +12,8 @@ func check(ok:bool,what:String):
 
 func run():
 	var g=load("res://main.tscn").instantiate()
+	g.cultivation.save_path="user://river_wildlife_test_path.cfg"
+	preload("res://scripts/safe_save.gd").erase(g.cultivation.save_path)
 	root.add_child(g)
 	g.set_process(false)
 	var river=g.world.get_node("RiverSurface")
@@ -44,11 +46,30 @@ func run():
 	print("Road sections ",samples," maximum lift change per 10 cm ",largest)
 	check(samples>10 and largest<.008,"Abrupt road edge")
 	var kinds:={}
-	for b in g.magic.beasts:
+	# Fill every zone in the world once and look at each beast.
+	var all:=[]
+	var owner:={}
+	var total:=0
+	var by_realm:=[0,0,0,0,0,0,0,0]
+	for zone in g.magic.zones:
+		total+=zone.count
+		zone.update(g,0,zone.centre,g.magic.wild_rng)
+		check(not zone.beasts.is_empty(),"Empty zone "+zone.name)
+		check(zone.beasts.size()+zone.returning.size()==zone.count,"Wrong number in "+zone.name)
+		for b in zone.beasts:
+			by_realm[b.realm]+=1
+			check(b.realm>=zone.low and b.realm<=zone.high and b.species in zone.species,"Wrong beast in "+zone.name)
+			check(b.spot.distance_to(Vector3(zone.centre.x,b.spot.y,zone.centre.y))<zone.radius+90,"Beast outside "+zone.name)
+		all.append_array(zone.beasts)
+		for b in zone.beasts: owner[b]=zone
+	print("Zones ",g.magic.zones.size()," room for ",total,", placed ",all.size()," by realm ",by_realm)
+	for b in all:
 		check(b.safe(g,b.home),"Unsafe beast habitat")
 		if kinds.has(b.species): continue
 		kinds[b.species]=true
 		g.camera.position=b.spot+Vector3.UP*5
+		owner[b].beasts=[b]
+		owner[b].awake=true
 		g.magic.wild_scan=0
 		g.magic.wildlife(.05)
 		check(b.node!=null,"Missing beast")
@@ -62,11 +83,11 @@ func run():
 		check(moved,"No movement "+str(b.species))
 		g.magic.strike(b,18,"freeze")
 		check(b.bound>0 and b.hp<b.max_hp,"Beast hit failed")
-		g.magic.strike(b,999,"bolt")
+		g.magic.strike(b,9999,"bolt")
 		check(b.down>0,"Beast did not fall")
 	# An untouched beast keeps full health, and its bites are shown.
 	var bitten:=false
-	for b in g.magic.beasts:
+	for b in all:
 		b.hp=b.max_hp
 		b.down=0
 		b.bound=0
@@ -76,6 +97,8 @@ func run():
 		if bitten or b.species!=6: continue
 		bitten=true
 		g.camera.position=b.spot+Vector3.UP*5
+		owner[b].beasts=[b]
+		owner[b].awake=true
 		g.magic.wild_scan=0
 		g.magic.wildlife(.05)
 		g.player_pos=b.spot+Vector3(1,0,0)
@@ -83,7 +106,28 @@ func run():
 		b.anger=9
 		b.cooldown=0
 		b.roam(g,.02)
-		check(g.magic.health==4 and g.magic.hurt_flash>0,"Bite is not shown")
-	print("Wildlife ",g.magic.beasts.size()," species ",kinds.size())
+		check(is_equal_approx(g.magic.health,5-b.DAMAGE[b.realm]) and g.magic.hurt_flash>0,"Bite is not shown")
+	print("Wildlife ",all.size()," species ",kinds.size())
 	check(kinds.size()==9,"Missing species")
+	# A beaten beast is replaced later by another one, away from the player.
+	var m=g.magic
+	var woods=m.zones.filter(func(z): return z.name=="Whispering Woods")[0]
+	for zone in m.zones: zone.update(g,0,Vector2(99999,99999),m.wild_rng)
+	check(woods.beasts.is_empty() and not woods.awake,"Zone does not sleep")
+	woods.returning.clear()
+	var eye:Vector2=woods.centre
+	g.camera.position=Vector3(eye.x,g.height_at(eye.x,eye.y)+2,eye.y)
+	m.wild_scan=0
+	m.wildlife(.01)
+	check(woods.beasts.size()==woods.count,"Zone did not fill")
+	var prey=woods.beasts[0]
+	m.strike(prey,9999,"bolt")
+	if prey not in m.awake: m.awake.append(prey)
+	for i in 20: m.wildlife(.1)
+	check(prey not in woods.beasts and woods.returning.size()==1,"Beaten beast stays")
+	m.wild_time+=1000
+	m.wild_scan=0
+	m.wildlife(.01)
+	check(woods.beasts.size()==woods.count and woods.returning.is_empty(),"No replacement")
+	check(woods.beasts[-1].home.distance_to(eye)>=80,"Replacement appears next to the player")
 	quit(1 if failed else 0)

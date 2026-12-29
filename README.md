@@ -67,9 +67,21 @@ from this directory to check the generated world.
 
 ## Spirit beasts
 
-Nine regional species roam the wilderness near towns. Deer and foxes flee when hit. Other beasts can fight back, but their attacks leave you at least 1 HP.
+Nine regional species live in spawn zones across the map. Deer and foxes flee when hit. Other beasts can fight back, but their attacks leave you at least 1 HP.
 
 The 2.5D actors use nearest-filtered sprites. Each beast PNG in `assets/sprites/` has eight view rows and sixteen 128×88 frames per row. Columns 1–2 show idle breathing, 3–8 walking, 9–12 attacks and 13–16 falling. The feet sit 75 pixels below the top of each frame. Run `godot --headless -s tests/sprites.gd` to check direction selection and combat poses.
+
+### Spawn zones
+
+Beasts are not placed by hand. The world has 386 zones with room for 1,353 beasts:
+
+| Zones | Number | Beasts | Realms |
+|---|---|---|---|
+| Natural places, such as the Whispering Woods | 54 | 334 | set per place |
+| Outside each town | 180 | 440 | Mortal to Qi Condensation |
+| Wilderness | 152 | 579 | stronger further from towns |
+
+A zone fills at random when you come near and empties when you are far away. Stronger beasts live near its middle. A beaten beast is replaced by a new one elsewhere in the zone, after 2 minutes for a Mortal and up to 9 for an Ascension beast. Change realms and numbers at the top of `scripts/spells/spawn_zones.gd`. `tests/river_wildlife.gd` fills every zone and prints the totals.
 
 ### Beast realms
 
@@ -77,16 +89,16 @@ The 2.5D actors use nearest-filtered sprites. Each beast PNG in `assets/sprites/
 
 Each column shows the same idle frame at native sprite resolution. In the world, size increases gradually for seven species. Both foxes keep their original size.
 
-| Column | Realm | Spawn chance |
-|---|---|---|
-| 1 | Mortal | 31% |
-| 2 | Body Tempering | 24% |
-| 3 | Qi Condensation | 17% |
-| 4 | Foundation Establishment | 12% |
-| 5 | Golden Core | 8% |
-| 6 | Nascent Soul | 5% |
-| 7 | Mahayana | 2% |
-| 8 | Ascension | 1% |
+| Column | Realm | Health | Damage per hit |
+|---|---|---|---|
+| 1 | Mortal | ×1 | 1 |
+| 2 | Body Tempering | ×1.3 | 1 |
+| 3 | Qi Condensation | ×1.7 | 1 |
+| 4 | Foundation Establishment | ×2.3 | 1.5 |
+| 5 | Golden Core | ×3 | 2 |
+| 6 | Nascent Soul | ×4 | 2.5 |
+| 7 | Mahayana | ×5.5 | 3 |
+| 8 | Ascension | ×8 | 4 |
 
 | Row | Beast | Ascension size |
 |---|---|---|
@@ -100,6 +112,6 @@ Each column shows the same idle frame at native sprite resolution. In the world,
 | 8 | White Tiger | 150% |
 | 9 | Ironhide Boar | 160% |
 
-Mortal sheets live in `assets/sprites/`. Higher forms live in `assets/beasts/realms/<species>/<realm>.png`. The world seed determines each beast's realm. Respawning preserves it. Combat stats remain species-specific. Pass an optional fourth argument (0–7) to the beast constructor to preview a specific realm.
+Mortal sheets live in `assets/sprites/`. Higher forms live in `assets/beasts/realms/<species>/<realm>.png`. The spawn zone determines each beast's realm. Base health depends on the species. Pass an optional fourth argument (0–7) to the beast constructor to preview a specific realm.
 
 To regenerate all 63 higher sheets from the Mortal artwork, run `godot --headless -s tests/bake_beast_realms.gd`. This replaces those sheets. Reimport and run `godot --headless -s tests/beast_realms.gd` to verify them.

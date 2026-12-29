@@ -3,6 +3,9 @@ extends "res://scripts/spells/training_dummy.gd"
 const NAMES:=["Jade-Hoof Deer","Moon Fox","Reef Turtle","Jade Python","Ironback Panda","Mirage Fox","Steppe Wolf","White Tiger","Ironhide Boar"]
 const REALMS=preload("res://scripts/cultivation/trials.gd").REALMS
 const BASE_HP:=[72,134,134,210,134,134,134,210,72]
+## Health times this, and spirit points lost per hit, for each realm.
+const MIGHT:=[1.,1.3,1.7,2.3,3.,4.,5.5,8.]
+const DAMAGE:=[1.,1.,1.,1.5,2.,2.5,3.,4.]
 const GROWTH:=[.35,0.,.85,.55,.44,0.,.26,.50,.60]
 const THRESHOLDS:=[31,55,72,84,92,97,99,100]
 var realm:int
@@ -40,7 +43,6 @@ var cooldown:=0.0
 var max_hp:float
 var title:Label3D
 var beaten:=false       # just fell; the world spills its loot once
-var core_ready:=0.0
 
 func _init(kind:int,at:Vector3,seed_value:int,level:=-1):
 	species=kind
@@ -53,7 +55,7 @@ func _init(kind:int,at:Vector3,seed_value:int,level:=-1):
 		var roll:=posmod(seed_value,100)
 		while roll>=THRESHOLDS[realm]: realm+=1
 	body_scale=1.0+GROWTH[kind]*float(realm)/7.0
-	max_hp=float(BASE_HP[kind])
+	max_hp=roundf(BASE_HP[kind]*MIGHT[realm])
 	hp=max_hp
 	full=max_hp
 	facing=rng.randf_range(-PI,PI)
@@ -154,12 +156,12 @@ func roam(g,dt:float):
 		if distance<2 and cooldown<=0:
 			cooldown=1.8
 			if g.magic.decoy_time<=0 and g.magic.guard<=0 and absf(spot.y-focus.y)<1.5:
-				if g.magic.mirror>0: hit(26,"reflect")
+				if g.magic.mirror>0: hit(roundi(26*g.magic.might()),"reflect")
 				elif g.magic.health<=1 and g.magic.rebirth>0:
 					g.magic.health=3
 					g.magic.rebirth=0
 				else:
-					g.magic.health=maxf(1,g.magic.health-1)
+					g.magic.health=maxf(1,g.magic.health-DAMAGE[realm])
 					g.magic.hurt_by(NAMES[species])
 					if g.magic.health<=1: anger=0
 	else:
