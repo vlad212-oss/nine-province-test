@@ -269,7 +269,7 @@ func _frontier(x:float,z:float,base:float) -> float:
 		if x<0 and z<0: # wind-cut sandstone terraces
 			relief=310*smoothstep(-.2,.12,warp+fold*.36)+85*ridge
 		elif x>0 and z<0: # ice spurs
-			relief=390+550*ridge+290*warp
+			relief=175+250*ridge+130*warp
 		elif x<0: # steep karst clusters
 			relief=610*smoothstep(.03,.51,fold+warp*.45)+90*ridge
 		else: # coastal stacks and channels
@@ -280,8 +280,8 @@ func _frontier(x:float,z:float,base:float) -> float:
 	var rise := smoothstep(start,1250,d)
 	var crest := 1.0-smoothstep(1300,2900,d)
 	var outer := smoothstep(2000,3450,d)
-	var rock := 1330+1050*ridge+480*warp+340*detail
-	var distant := 2050+1050*(1.0-absf(warp))+510*fold+240*detail
+	var rock := 570+450*ridge+205*warp+145*detail
+	var distant := 880+450*(1.0-absf(warp))+220*fold+100*detail
 	return lerpf(h,rock*(.64+.36*crest)+outer*(distant-rock*.64),rise)
 
 func _terrain_sample(x:float,z:float) -> float:

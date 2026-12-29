@@ -42,7 +42,7 @@ func run():
 		if distance>=3200:
 			lowest=minf(lowest,v.y)
 			highest=maxf(highest,v.y)
-	if not is_finite(lowest) or lowest<1000: failed=true
+	if not is_finite(lowest) or lowest<500 or highest>1550: failed=true
 	print("Outer range ",lowest," to ",highest," m")
 	for t in g.Towns.TOWNS:
 		if absf(g.height_at(t[4],t[5])-maxf(5,g._raw_height(t[4],t[5])))>.01: failed=true
