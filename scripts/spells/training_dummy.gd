@@ -7,6 +7,7 @@ var spot:Vector3        # on the ground
 var facing:float
 var node:Node3D
 var hp:=FULL
+var full:=FULL   # beasts have their own maximum
 var idle:=0.0
 var down:=0.0
 var tilt:=0.0
@@ -88,7 +89,7 @@ func tick(dt:float):
 	sway=maxf(0,sway-dt*1.6)
 	if down>0:
 		down-=dt
-		if down<=0: hp=FULL
+		if down<=0: hp=full
 	elif burn>0 or poison>0:
 		next_tick-=dt
 		if next_tick<=0:
@@ -103,7 +104,7 @@ func tick(dt:float):
 		poison=maxf(0,poison-dt)
 	else:
 		idle+=dt
-		if idle>5: hp=minf(FULL,hp+60*dt)
+		if idle>5: hp=minf(full,hp+60*dt)
 	tilt=move_toward(tilt,1.45 if down>0 else 0.0,dt*5)
 	if not is_instance_valid(node): return
 	node.position=spot

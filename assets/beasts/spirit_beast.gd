@@ -36,6 +36,7 @@ func _init(kind:int,at:Vector3,seed_value:int):
 	rng.seed=seed_value
 	max_hp=float([0,72,134,210][RANK[kind]])
 	hp=max_hp
+	full=max_hp
 	facing=rng.randf_range(-PI,PI)
 
 func centre() -> Vector3:
@@ -138,6 +139,7 @@ func roam(g,dt:float):
 					g.magic.rebirth=0
 				else:
 					g.magic.health=maxf(1,g.magic.health-1)
+					g.magic.hurt_by(NAMES[species])
 					if g.magic.health<=1: anger=0
 	else:
 		if wait>0: return
