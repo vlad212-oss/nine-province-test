@@ -33,6 +33,26 @@ func step(t:T):
 		_:
 			if t.reveal<=0: press(t.expected())
 
+func duel():
+	press(KEY_ENTER)
+	for i in 2700:
+		if ui.mode!=UI.Mode.FIGHT: break
+		var f=ui.fight
+		var target=f.foes[0]
+		var danger=false
+		for enemy in f.foes:
+			if enemy.pos.distance_to(f.player)<target.pos.distance_to(f.player): target=enemy
+			if enemy.charge>0 and enemy.charge<.16: danger=true
+		var offset:Vector2=target.pos-f.player
+		press(KEY_W,offset.y< -23)
+		press(KEY_S,offset.y>23)
+		press(KEY_A,offset.x< -24)
+		press(KEY_D,offset.x>24)
+		if offset.length()<98: press(KEY_SPACE)
+		if f.qi==4 and offset.length()<199: press(KEY_Q)
+		if danger and f.recovery<=0: press(KEY_SHIFT)
+		ui._process(1.0/60)
+
 func run():
 	if FileAccess.file_exists(PATH): DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	ui.save_path=PATH
@@ -41,15 +61,32 @@ func run():
 	ui.open()
 	await process_frame
 	press(KEY_ENTER)
-	for i in 3:
+	for i in 2:
 		press(KEY_SPACE)
-		for j in 101: ui._process(.02)
+		for j in 25: ui._process(.02)
 	if ui.mode!=UI.Mode.LOST or ui.realm!=0:
 		push_error("Failure changed progress")
 		quit(1)
 		return
 	press(KEY_ESCAPE)
 	ui.open()
+	# A lost duel must leave a successful trial uncommitted.
+	press(KEY_ENTER)
+	for i in 1500:
+		if ui.mode!=UI.Mode.PLAY: break
+		step(ui.trial)
+		ui._process(1.0/60)
+	press(KEY_ENTER)
+	for i in 600:
+		ui._process(.05)
+		if i%50==0: await process_frame
+	if ui.mode!=UI.Mode.LOST or ui.realm!=0 or FileAccess.file_exists(PATH):
+		push_error("Defeat bypassed the spirit gate")
+		quit(1)
+		return
+	press(KEY_ESCAPE)
+	ui.open()
+	var fights:=0
 	var count:=0
 	var visions:=0
 	while ui.realm<7 and count<35:
@@ -59,6 +96,11 @@ func run():
 			if ui.mode!=UI.Mode.PLAY: break
 			step(ui.trial)
 			ui._process(1.0/60)
+		if ui.mode==UI.Mode.CHALLENGE:
+			await process_frame
+			fights+=1
+			duel()
+			print("Spirit fight ",count," HP ",ui.fight.health)
 		if ui.mode==UI.Mode.VISION:
 			visions+=1
 			for i in 10:
@@ -79,6 +121,14 @@ func run():
 		press(KEY_ENTER)
 		await process_frame
 	press(KEY_P)
+	var before:=FileAccess.get_file_as_string(PATH)
+	press(KEY_F)
+	duel()
+	if ui.mode!=UI.Mode.VISION or FileAccess.get_file_as_string(PATH)!=before:
+		quit(1)
+		return
+	press(KEY_ENTER)
+	press(KEY_ENTER)
 	for i in 13:
 		if ui.practice!=i: quit(1); return
 		if i<7:
@@ -92,4 +142,4 @@ func run():
 	if ui.realm!=7 or ui.practice!=-1: quit(1); return
 	print("Completed ",count," breakthroughs including ",visions," visions")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
-	quit(0 if count==34 and visions==7 else 1)
+	quit(0 if count==34 and visions==7 and fights==17 else 1)

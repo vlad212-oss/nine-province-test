@@ -20,12 +20,12 @@ const HELP := [
 	"Press the arrow OPPOSITE the seal shown by your reflection.",
 	"Move the canopy with LEFT / RIGHT to catch the falling embers."
 ]
-const GOALS := [4,7,5,5,5,9,9,10,9,4,4,8,7]
+const GOALS := [6,10,7,7,7,9,9,14,12,6,6,11,9]
 const ARROWS := [KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_LEFT]
 var kind:int
 var goal:int
 var score:=0
-var lives:=3
+var lives:=2
 var elapsed:=0.0
 var limit:=30.0
 var phase:=0.0
@@ -53,9 +53,11 @@ func start(id:int,stage:int):
 	var minor:=id>=Game.STRIDE
 	goal=GOALS[id]+(stage if minor else 0)
 	speed=1.0+(.055*stage if minor else 0.0)
-	limit=32.0
-	if kind in [Game.STRIDE,Game.FLOW,Game.MIRROR]: limit=goal*(1.15 if kind==Game.MIRROR else .85)/speed
-	if kind==Game.ECHO: reveal=3.5
+	limit=21.0
+	if kind in [Game.STRIDE,Game.FLOW,Game.MIRROR]: limit=goal*(.79 if kind==Game.MIRROR else .59)/speed
+	if kind==Game.ECHO: reveal=3.0
+	if kind==Game.CHANNEL: limit=5.8
+	if kind==Game.ECHO: limit=6.0
 	for i in goal:
 		var next:=rng.randi_range(0,3)
 		if kind==Game.STRIDE: next=3 if i%2==0 else 1
@@ -93,28 +95,29 @@ func key(code:int,down:bool):
 	if code==KEY_RIGHT: right=down
 	if code==KEY_SPACE:
 		if kind==Game.POUR and held and not down:
-			mark(absf(gauge-target)<.105)
+			mark(absf(gauge-target)<.068)
 			gauge=0
 			target=rng.randf_range(.35,.84)
 		held=down
 	if not down or reveal>0 or cooldown>0 or finished(): return
 	if kind in [Game.CHANNEL,Game.ECHO,Game.STRIDE,Game.FLOW,Game.MIRROR] and code in ARROWS:
 		mark(code==expected())
+		if kind==Game.STRIDE: cooldown=.13
 	elif kind==Game.STORM and code in ARROWS:
-		mark(code==expected() and phase>=.64 and phase<=.94)
+		mark(code==expected() and phase>=.73 and phase<=.88)
 		new_wave()
 	elif code==KEY_SPACE:
 		match kind:
 			Game.HAMMER:
-				mark(absf(gauge-target)<.11)
+				mark(absf(gauge-target)<.073)
 				target=.75 if target<.5 else .25
 				cooldown=.22
 			Game.CORE:
-				mark(absf(angle_difference(phase,target))<.42)
+				mark(absf(angle_difference(phase,target))<.265)
 				target=fposmod(target+rng.randf_range(1.7,4.2),TAU)
 				cooldown=.25
 			Game.TWIN:
-				mark(absf(angle_difference(phase,target))<.5)
+				mark(absf(angle_difference(phase,target))<.32)
 				cooldown=.48
 
 func tick(dt:float):
@@ -127,25 +130,25 @@ func tick(dt:float):
 	elapsed+=dt
 	var steer:=int(right)-int(left)
 	match kind:
-		Game.HAMMER: gauge=.5-.5*cos(elapsed*3.1)
+		Game.HAMMER: gauge=.5-.5*cos(elapsed*4.25)
 		Game.STILL:
-			target=.5+.18*sin(elapsed*1.35)
+			target=.5+.23*sin(elapsed*1.85)
 			gauge=clampf(gauge+dt*(.53 if held else -.39),0,1)
-			if absf(gauge-target)<.14:
+			if absf(gauge-target)<.085:
 				phase+=dt
 				score=int(phase)
 		Game.POUR:
-			if held: gauge=minf(1,gauge+dt*.73*speed)
-		Game.CORE: phase=fposmod(phase+dt*(1.8+score*.16),TAU)
+			if held: gauge=minf(1,gauge+dt*.96*speed)
+		Game.CORE: phase=fposmod(phase+dt*(2.4+score*.2),TAU)
 		Game.TWIN:
-			phase=fposmod(phase+dt*1.8*speed,TAU)
-			target=fposmod(target-dt*1.4*speed,TAU)
+			phase=fposmod(phase+dt*2.15*speed,TAU)
+			target=fposmod(target-dt*1.7*speed,TAU)
 		Game.DOMAIN,Game.STORM,Game.RAIN:
-			phase+=dt*speed*(.64 if kind==Game.RAIN else .55)
+			phase+=dt*speed*(.81 if kind==Game.RAIN else .77)
 			if kind==Game.DOMAIN: gauge=wrapf(gauge+dt*steer*3.55,-PI,PI)
 			if kind==Game.RAIN: gauge=clampf(gauge+dt*steer*1.95,-1,1)
 			if phase>=1:
-				if kind==Game.DOMAIN: mark(absf(angle_difference(gauge,target))<.53)
-				elif kind==Game.RAIN: mark(absf(gauge-target)<.26)
+				if kind==Game.DOMAIN: mark(absf(angle_difference(gauge,target))<.34)
+				elif kind==Game.RAIN: mark(absf(gauge-target)<.18)
 				else: mark(false)
 				new_wave()

@@ -19,3 +19,15 @@ A major success enters the first stage of a realm. The next eight advances in ea
 Progress saves locally to `user://nine_provinces_cultivation.cfg` after a successful progression trial. Practice has no save effects. This prototype tracks cultivation separately from combat, travel, inventory and player stats.
 
 Run `godot --headless --script tests/cultivation.gd` after importing the project to test progression using a separate test save.
+
+## Spiritual plane
+
+Seven major trials and ten minor trials lead to combat. A minor encounter occurs when entering a layer or stage numbered 3, 6 or 9. A guardian must fall before the breakthrough is saved. Losing returns you to the start of that attempt. Previously saved stages are safe.
+
+- **Enter** starts the fight after the challenge screen.
+- **WASD** moves. Tap **Space** to slash toward the nearest enemy within reach.
+- **Shift** dodges in your movement direction with brief invulnerability. The dodge recovers in 1.15 seconds.
+- **Q** spends four hits of accumulated qi to interrupt and damage nearby spirits and clear projectiles.
+- **Esc** retreats. In practice, select a trial and press **F** to jump straight to its fight.
+
+A red strip warns of a blade rush. Leave the red circle before a guard slams the ground. Gold lines predict a seer's projectile fan. Later guardians switch attacks and summon allies. You have five spirit points per encounter.

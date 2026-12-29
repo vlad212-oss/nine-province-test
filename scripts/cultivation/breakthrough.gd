@@ -8,7 +8,18 @@ const INK=Color("0c1922")
 const RED=Color("ff8368")
 const MID=Vector2(600,343)
 const FIGURE=preload("res://assets/characters/straw_hat_wanderer.png")
-enum Mode { READY, PLAY, LOST, VISION, WON }
+const SpiritPlane=preload("res://scripts/cultivation/spirit_plane.gd")
+var fight:SpiritPlane
+enum Mode { READY, PLAY, LOST, VISION, WON, CHALLENGE, FIGHT }
+
+func encounter() -> bool:
+	return major or (practice<0 and (stage+2)%3==0)
+
+func challenge(direct:=false):
+	var rank:=realm if practice<0 else (practice if major else practice-6)
+	fight=SpiritPlane.new(mini(6,rank),major)
+	fight.direct=direct
+	mode=Mode.CHALLENGE
 var mode:=Mode.READY
 var realm:=0
 var stage:=0
@@ -39,6 +50,7 @@ func open():
 	prepare()
 
 func choose(id:int):
+	fight=null
 	practice=posmod(id,Trial.TITLES.size())
 	major=practice<7
 	mode=Mode.READY
@@ -48,6 +60,7 @@ func choose(id:int):
 
 func prepare():
 	practice=-1
+	fight=null
 	mode=Mode.READY
 	clock=0
 	if realm==7: return
@@ -78,6 +91,12 @@ func handle(event:InputEvent):
 		hide()
 		Input.mouse_mode=previous_mouse
 		return
+	if mode==Mode.FIGHT:
+		fight.key(code,event.pressed)
+		return
+	if mode==Mode.CHALLENGE:
+		if event.pressed and code==KEY_ENTER: mode=Mode.FIGHT
+		return
 	if event.pressed and mode in [Mode.READY,Mode.WON,Mode.LOST]:
 		if code==KEY_P:
 			if practice>=0: prepare()
@@ -85,6 +104,9 @@ func handle(event:InputEvent):
 			return
 		if practice>=0 and code in [KEY_LEFT,KEY_RIGHT]:
 			choose(practice+(1 if code==KEY_RIGHT else -1))
+			return
+		if practice>=0 and code==KEY_F:
+			challenge(true)
 			return
 		if practice>=0 and major and code==KEY_V:
 			mode=Mode.VISION
@@ -95,6 +117,9 @@ func handle(event:InputEvent):
 			Mode.READY:
 				if realm<7 or practice>=0: mode=Mode.PLAY
 			Mode.LOST:
+				if practice>=0 and fight!=null and fight.direct:
+					challenge(true)
+					return
 				if practice>=0: choose(practice)
 				else: prepare()
 				mode=Mode.PLAY
@@ -110,8 +135,14 @@ func _process(delta:float):
 	clock+=delta
 	if mode==Mode.PLAY:
 		trial.tick(minf(delta,.08))
-		if trial.success(): advance()
+		if trial.success():
+			if encounter(): challenge()
+			else: advance()
 		elif trial.finished(): mode=Mode.LOST
+	elif mode==Mode.FIGHT:
+		fight.tick(minf(delta,.05))
+		if fight.health<=0: mode=Mode.LOST
+		elif fight.foes.is_empty(): advance()
 	elif mode==Mode.VISION and clock>=4.5: mode=Mode.WON
 	queue_redraw()
 
@@ -150,6 +181,17 @@ func _draw():
 		for y in [44,676]:
 			draw_rect(Rect2(x-5,y-5,10,10),GOLD,false,2)
 	text_at("N I N E   P R O V I N C E S     /     C U L T I V A T I O N",70,15,GOLD)
+	if mode==Mode.CHALLENGE:
+		text_at("The spiritual plane opens",186,36,GOLD)
+		text_at(SpiritPlane.NAMES[fight.tier] if major else "Restless shades",263,34,RED)
+		text_at("WASD   Move      Space   Slash nearest spirit      Shift   Dodge",352,22)
+		text_at("Evade red strikes and golden volleys. Four hits charge Q.",402,21)
+		text_at("Q interrupts nearby enemies and clears incoming bolts.",440,21)
+		text_at("Enter   Fight          Esc   Retreat",609,24,JADE)
+		return
+	if mode==Mode.FIGHT:
+		fight.paint(self)
+		return
 	if mode==Mode.VISION:
 		text_at(Trial.REALMS[practice+1 if practice>=0 else realm],140,39)
 		vision(clock/4.5,practice+1 if practice>=0 else realm)
@@ -174,7 +216,7 @@ func _draw():
 		text_at(Trial.stage_name(realm,stage)+"     →     "+Trial.stage_name(realm+int(major),0 if major else stage+1),119,22)
 	text_at(("Major breakthrough    /    " if major else "Stage training    /    ")+Trial.TITLES[trial.kind],168,29,GOLD)
 	if mode==Mode.LOST:
-		text_at("Your circulation broke",330,37,RED)
+		text_at("Your spirit fell" if fight!=null else "Your circulation broke",330,37,RED)
 		text_at("Your current stage is safe.",382,22)
 		text_at("Enter   Retry          Esc   Leave",647,21)
 		return
@@ -183,12 +225,13 @@ func _draw():
 			draw_arc(MID,85+i*22,clock*(i+1)*.34,clock*(i+1)*.34+5.25,80,Color(JADE,.4+i*.2),2,true)
 		draw_texture_rect(FIGURE,Rect2(573,273,54,141),false)
 		if practice>=0:
-			text_at("← →   Trial      Enter   Begin      P   Progression"+("      V   Preview animation" if major else ""),650,20,GOLD)
+			text_at("← →   Trial      Enter   Begin      F   Fight      P   Progression"+("      V   Preview animation" if major else ""),650,20,GOLD)
 		else:
+			if encounter(): text_at("A spirit guards this breakthrough",589,18,RED)
 			text_at("Enter   Begin          P   Practice          Esc   Leave",650,22,GOLD)
 	else:
 		board()
-		text_at("%d / %d       ·       %d s       ·       %d chances" % [trial.score,trial.goal,ceili(trial.limit-trial.elapsed),trial.lives] if trial.kind!=Trial.Game.STILL else "%d / 5 seconds balanced      ·      %d s left"%[trial.score,ceili(trial.limit-trial.elapsed)],594,22,RED if trial.hit<0 else JADE)
+		text_at("%d / %d       ·       %d s       ·       %d chances" % [trial.score,trial.goal,ceili(trial.limit-trial.elapsed),trial.lives] if trial.kind!=Trial.Game.STILL else "%d / 7 seconds balanced      ·      %d s left"%[trial.score,ceili(trial.limit-trial.elapsed)],594,22,RED if trial.hit<0 else JADE)
 		text_at("Esc   Abandon attempt",652,18)
 	text_at(Trial.HELP[trial.kind],535,21)
 
@@ -197,7 +240,7 @@ func board():
 	const g=Trial.Game
 	match t.kind:
 		g.HAMMER,g.STILL,g.POUR:
-			var span:float=.14 if t.kind==g.STILL else (.105 if t.kind==g.POUR else .11)
+			var span:float=.085 if t.kind==g.STILL else (.068 if t.kind==g.POUR else .073)
 			draw_rect(Rect2(290,324,620,38),Color("334856"))
 			draw_rect(Rect2(290+620*(t.target-span),324,1240*span,38),JADE)
 			spark(Vector2(290+t.gauge*620,343),13,GOLD)
@@ -205,20 +248,20 @@ func board():
 		g.CORE,g.TWIN,g.DOMAIN:
 			circle(MID,105,Color("3b5660"))
 			var a:float=t.gauge if t.kind==g.DOMAIN else t.target
-			var arc:float=.53 if t.kind==g.DOMAIN else (.5 if t.kind==g.TWIN else .42)
+			var arc:float=.34 if t.kind==g.DOMAIN else (.32 if t.kind==g.TWIN else .265)
 			draw_arc(MID,105,a-arc,a+arc,44,JADE,11,true)
 			if t.kind==g.TWIN: spark(MID+Vector2.from_angle(a)*105,9,JADE)
 			var pos:=Vector2.from_angle(t.target)*(158-53*t.phase) if t.kind==g.DOMAIN else Vector2.from_angle(t.phase)*105
 			spark(MID+pos,11,GOLD)
 			spark(MID,18,Color(GOLD,.65))
 		g.STORM:
-			circle(MID,94,JADE,4)
-			circle(MID,55,JADE,4)
+			circle(MID,82,JADE,4)
+			circle(MID,63,JADE,4)
 			circle(MID,177-130*t.phase,GOLD,4)
 			arrow(MID,int(t.target),PAPER)
 		g.RAIN:
 			draw_line(Vector2(286,456),Vector2(914,456),Color("517888"),3)
-			draw_rect(Rect2(600+250*t.gauge-65,442,130,14),JADE)
+			draw_rect(Rect2(600+250*t.gauge-45,442,90,14),JADE)
 			spark(Vector2(600+250*t.target,230+t.phase*212),10,GOLD)
 		g.ECHO,g.CHANNEL:
 			for i in t.goal:
