@@ -13,6 +13,7 @@ extends Node
 
 const Towns := preload("res://scripts/towns.gd")
 const Places := preload("res://scripts/places.gd")
+const WorldCache := preload("res://scripts/world_cache.gd")
 
 const WORLD_W := 24900.0
 const WORLD_H := 18000.0
@@ -72,6 +73,8 @@ func _init():
 	ranges.seed=713
 	ranges.frequency=.00032
 	ranges.fractal_type=FastNoiseLite.FRACTAL_NONE
+var saved_world := {}              # terrain and roads from an earlier start
+var cache_path := WorldCache.PATH
 var town_height: Array = []        # flattened ground height per town index
 var town_bucket := {}              # Vector2i cell -> Array of town indices
 var lantern_points: Array = []     # Vector3 positions for the light pool
@@ -101,10 +104,17 @@ func _ready() -> void:
 	noise.frequency = 0.00035
 	noise.fractal_octaves = 4
 	_trace_rivers()
+	saved_world = WorldCache.read(cache_path)
+	var first_start := saved_world.is_empty()
+	if first_start: DisplayServer.window_set_title("Nine Provinces — building the world, only needed once…")
 	_build_scene()
 	_build_terrain()
 	_build_sea()
 	_build_roads_and_bridges()
+	if first_start:
+		WorldCache.write(saved_world,cache_path)
+		DisplayServer.window_set_title(ProjectSettings.get_setting("application/config/name"))
+	saved_world = {}
 	_build_towns()
 	world.add_child(population)
 	_build_trees()
@@ -417,6 +427,11 @@ func _prepare_towns() -> void:
 		if not town_bucket.has(cell):
 			town_bucket[cell] = []
 		town_bucket[cell].append(i)
+	if not saved_world.is_empty():
+		town_height=saved_world.towns
+		station_height=saved_world.stations
+		water_levels=saved_world.levels
+		return
 	_level_rivers()
 	for t in Towns.TOWNS:
 		town_height.append(_site_level(t[4],t[5],float(TIER_FOOTPRINT[t[2]])*.5+240))
@@ -639,54 +654,84 @@ func _terrain_colour(x: float, z: float, h: float, slope: float) -> Color:
 		col = Color(0.14, 0.32, 0.44)            # river water in the channel
 	return col
 
-func _build_terrain() -> void:
-	_prepare_towns()
+const TERRAIN_X := GRID_X+2*MARGIN
+const TERRAIN_Z := GRID_Z+2*MARGIN
+
+# Rows do not depend on each other, so every processor core takes a share.
+func _height_row(gz:int,heights:Array) -> void:
+	var row := PackedFloat64Array()
+	for gx in TERRAIN_X+1:
+		var x := -WORLD_W * 0.5 + (gx-MARGIN) * (WORLD_W / float(GRID_X))
+		var z := -WORLD_H * 0.5 + (gz-MARGIN) * (WORLD_H / float(GRID_Z))
+		if gx<MARGIN or gz<MARGIN or gx>GRID_X+MARGIN or gz>GRID_Z+MARGIN:
+			var base := _raw_height(x,z) if maxf(absf(x)-WORLD_W*.5,absf(z)-WORLD_H*.5)<1700 else 0.0
+			row.append(_river_shape(x,z,_lake_terrain(x,z,_frontier(x,z,base))))
+		else:
+			row.append(_terrain_sample(x,z))
+	heights[gz]=row
+
+func _shade_row(gz:int,heights:Array,rows:Array) -> void:
+	var step_x := WORLD_W / float(GRID_X)
+	var step_z := WORLD_H / float(GRID_Z)
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
-	var indices := PackedInt32Array()
+	for gx in TERRAIN_X+1:
+		var x := -WORLD_W * 0.5 + (gx-MARGIN) * step_x
+		var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
+		var h: float = heights[gz][gx]
+		var hx: float = heights[gz][mini(gx + 1, TERRAIN_X)] - heights[gz][maxi(gx - 1, 0)]
+		var hz: float = heights[mini(gz + 1, TERRAIN_Z)][gx] - heights[maxi(gz - 1, 0)][gx]
+		var normal := Vector3(-hx / (2.0 * step_x), 1.0, -hz / (2.0 * step_z)).normalized()
+		verts.append(Vector3(x, h, z))
+		normals.append(normal)
+		colours.append(_terrain_colour(x, z, h, 1.0 - normal.y + Vector2(hx/step_x,hz/step_z).length() * 0.4))
+	rows[gz]=[verts,normals,colours]
+
+func _on_all_cores(task:Callable,count:int) -> void:
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(task,count,-1,true))
+
+func _calculate_terrain() -> Array:
 	var heights := []
-	var nx := GRID_X+2*MARGIN
-	var nz := GRID_Z+2*MARGIN
-	var step_x := WORLD_W / float(GRID_X)
-	var step_z := WORLD_H / float(GRID_Z)
-	for gz in nz + 1:
-		var row: Array = []
-		for gx in nx + 1:
-			var x := -WORLD_W * 0.5 + (gx-MARGIN) * step_x
-			var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
-			if gx<MARGIN or gz<MARGIN or gx>GRID_X+MARGIN or gz>GRID_Z+MARGIN:
-				var base := _raw_height(x,z) if maxf(absf(x)-WORLD_W*.5,absf(z)-WORLD_H*.5)<1700 else 0.0
-				row.append(_river_shape(x,z,_lake_terrain(x,z,_frontier(x,z,base))))
-			else:
-				row.append(_terrain_sample(x,z))
-		if gz>=MARGIN and gz<=GRID_Z+MARGIN:
-			surface_rows.append(row.slice(MARGIN,MARGIN+GRID_X+1))
-		heights.append(row)
-	for gz in nz + 1:
-		for gx in nx + 1:
-			var x := -WORLD_W * 0.5 + (gx-MARGIN) * step_x
-			var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
-			var h: float = heights[gz][gx]
-			var hx: float = heights[gz][mini(gx + 1, nx)] - heights[gz][maxi(gx - 1, 0)]
-			var hz: float = heights[mini(gz + 1, nz)][gx] - heights[maxi(gz - 1, 0)][gx]
-			var normal := Vector3(-hx / (2.0 * step_x), 1.0, -hz / (2.0 * step_z)).normalized()
-			verts.append(Vector3(x, h, z))
-			normals.append(normal)
-			colours.append(_terrain_colour(x, z, h, 1.0 - normal.y + Vector2(hx/step_x,hz/step_z).length() * 0.4))
-	for gz in nz:
-		for gx in nx:
-			var a := gz * (nx + 1) + gx
-			var b := a + 1
-			var c := a + nx + 1
-			var d := c + 1
-			indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
+	heights.resize(TERRAIN_Z+1)
+	_on_all_cores(_height_row.bind(heights),TERRAIN_Z+1)
+	for gz in range(MARGIN,GRID_Z+MARGIN+1):
+		surface_rows.append(heights[gz].slice(MARGIN,MARGIN+GRID_X+1))
+	var rows := []
+	rows.resize(TERRAIN_Z+1)
+	_on_all_cores(_shade_row.bind(heights,rows),TERRAIN_Z+1)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colours := PackedColorArray()
+	for row in rows:
+		verts.append_array(row[0])
+		normals.append_array(row[1])
+		colours.append_array(row[2])
+	var indices := PackedInt32Array()
+	indices.resize(TERRAIN_X*TERRAIN_Z*6)
+	var at := 0
+	for gz in TERRAIN_Z:
+		for gx in TERRAIN_X:
+			var a := gz * (TERRAIN_X + 1) + gx
+			var c := a + TERRAIN_X + 1
+			for corner in [a, a+1, c, a+1, c+1, c]:
+				indices[at]=corner
+				at+=1
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colours
 	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+func _build_terrain() -> void:
+	_prepare_towns()
+	if saved_world.is_empty():
+		saved_world={"mesh":_calculate_terrain(),"rows":surface_rows,"towns":town_height,"stations":station_height,"levels":water_levels}
+	else:
+		surface_rows=saved_world.rows
+	var arrays:Array = saved_world.mesh
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
@@ -771,6 +816,7 @@ func _road_pairs() -> Array:
 	return pairs
 
 var roads: Array = []        # straight pieces, as [from, to]
+var planned_roads: Array = []   # while planning, the pieces already decided
 var road_lines: Array = []   # [town pair, points from square to square]
 var bridge_sites: Array = []
 var road_cells := {}
@@ -880,7 +926,7 @@ func _obstacles(a:Vector2,b:Vector2,start:Vector2,goal:Vector2) -> Array:
 		if c.distance_to(centre)<reach: circles.append([c,float(TIER_FOOTPRINT[t[2]])*.5+27])
 	for station in WAYSTATIONS: circles.append([station[0],85.0])
 	var lines := []
-	for edge in roads:
+	for edge in planned_roads:
 		# Roads that share a town start at its square, away from this search.
 		if Geometry2D.get_closest_point_to_segment(centre,edge[0],edge[1]).distance_to(centre)<reach: lines.append(edge)
 	return [circles,lines]
@@ -1024,6 +1070,24 @@ func _ribbon(st:SurfaceTool, a:Vector2,b:Vector2,width:float,lift:float):
 								st.set_uv(Vector2((pos-a).dot(tangent)/5.0,(pos-a).dot(side.normalized())/5.0))
 								st.add_vertex(Vector3(pos.x,height_at(pos.x,pos.y)+lift,pos.y))
 
+## Works out the course of every road, as [town pair, points].
+func _plan_roads() -> Array:
+	# Gentle roads first, so the winding ones can find a way between them.
+	var order := []
+	for pair in town_links:
+		var ta:Array = Towns.TOWNS[pair[0]]
+		var tb:Array = Towns.TOWNS[pair[1]]
+		var steepness := road_grade(Vector2(ta[4],ta[5]),Vector2(tb[4],tb[5]))
+		order.append([steepness if steepness>MAX_GRADE else 0.0,order.size(),pair])
+	order.sort()
+	var lines := []
+	planned_roads = []
+	for entry in order:
+		var line := _cut_loops(_straighten_crossings(_route(entry[2])))
+		lines.append([entry[2],line])
+		for k in line.size()-1: planned_roads.append([line[k],line[k+1]])
+	return lines
+
 func _build_roads_and_bridges():
 	var path := SurfaceTool.new()
 	var river := SurfaceTool.new()
@@ -1038,18 +1102,11 @@ func _build_roads_and_bridges():
 			var overlap:Vector2=(end-start).normalized()*6
 			_ribbon(river,start-overlap,end+overlap,46.0 if i<8 else 26.0,.10)
 	town_links = _road_pairs()
-	# Gentle roads first, so the winding ones can find a way between them.
-	var order := []
-	for pair in town_links:
-		var ta:Array = Towns.TOWNS[pair[0]]
-		var tb:Array = Towns.TOWNS[pair[1]]
-		var steepness := road_grade(Vector2(ta[4],ta[5]),Vector2(tb[4],tb[5]))
-		order.append([steepness if steepness>MAX_GRADE else 0.0,order.size(),pair])
-	order.sort()
-	for entry in order:
-		var pair:Array = entry[2]
-		var line := _cut_loops(_straighten_crossings(_route(pair)))
-		road_lines.append([pair,line])
+	if not saved_world.has("lines"): saved_world["lines"]=_plan_roads()
+	road_lines = saved_world.lines
+	for entry in road_lines:
+		var pair:Array = entry[0]
+		var line:PackedVector2Array = entry[1]
 		var width := 8.0 if Towns.TOWNS[pair[0]][2] in ["main","big"] else 5.0
 		for k in line.size()-1:
 			_lay_road(path,line[k],line[k+1],width)
@@ -1086,12 +1143,28 @@ func _lay_road(path:SurfaceTool,a:Vector2,b:Vector2,width:float):
 	# Overlap the bends slightly so no gap opens on the outside.
 	var lap := a.direction_to(b)*width*.25
 	_ribbon(path,a-lap,b+lap,width,.16)
-	for i in channels.size():
-		for j in channels[i].size()-1:
+	var reach := Rect2(a,Vector2.ZERO).expand(b)
+	for piece in _river_pieces():
+		if not reach.intersects(piece[0],true): continue
+		var i:int = piece[1]
+		for j in range(piece[2],piece[3]):
 			var hit = Geometry2D.segment_intersects_segment(a,b,channels[i][j],channels[i][j+1])
 			if hit!=null:
 				if not bridge_sites.is_empty() and bridge_sites[-1][0].distance_to(hit)<8: continue
 				_bridge(hit,(b-a).normalized())
+
+var river_pieces := []
+
+## Rivers in short runs with their bounds: [bounds, channel, first, end].
+func _river_pieces() -> Array:
+	if river_pieces.is_empty():
+		for i in channels.size():
+			for first in range(0,channels[i].size()-1,12):
+				var end := mini(first+12,channels[i].size()-1)
+				var bounds := Rect2(channels[i][first],Vector2.ZERO)
+				for j in range(first+1,end+1): bounds=bounds.expand(channels[i][j])
+				river_pieces.append([bounds,i,first,end])
+	return river_pieces
 
 func _bridge(center:Vector2,dir:Vector2):
 	var side := Vector2(-dir.y,dir.x)
