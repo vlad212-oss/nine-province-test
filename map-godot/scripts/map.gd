@@ -34,7 +34,7 @@ const RIVERS := [
 	[Vector2(-900, 1700), Vector2(700, 2550), Vector2(2200, 3300), Vector2(3650, 4050), Vector2(5700, 4750), Vector2(8300, 4300), Vector2(11200, 3900)], # Azure River
 	[Vector2(-600, -4300), Vector2(-50, -2650), Vector2(600, -1200), Vector2(1450, 250), Vector2(2250, 1650)], # Yellow Silt River
 	[Vector2(6700, 500), Vector2(8200, 1350), Vector2(9750, 2200), Vector2(12000, 3050)], # Donghai river to the sea
-	[Vector2(-2700, 3700), Vector2(-2050, 5150), Vector2(-1450, 6950), Vector2(-650, 8900)], # Nanling river
+	[Vector2(-2700, 3700), Vector2(-1810, 5150), Vector2(-1450, 6950), Vector2(-650, 8900)], # Nanling river
 	[Vector2(-9300, 550), Vector2(-7650, 1100), Vector2(-6200, 1000), Vector2(-4450, 1700), Vector2(-2650, 1950)], # Xichuan basin river
 	[Vector2(-6300, -5150), Vector2(-4250, -5800), Vector2(-2250, -5550), Vector2(150, -6400), Vector2(3250, -7050)], # Northern River
 	[Vector2(3550, -8650), Vector2(4600, -7000), Vector2(5400, -5400), Vector2(6650, -3550)], # Frozen River
@@ -196,7 +196,7 @@ var river_cells:Dictionary={}
 
 func _trace_rivers():
 	var rng:=RandomNumberGenerator.new()
-	rng.seed=9527
+	rng.seed=9615
 	for route in RIVERS.slice(0,-1):
 		var knots:=PackedVector2Array([route[0]])
 		var direction:=1.0
@@ -204,17 +204,17 @@ func _trace_rivers():
 			var a:Vector2=route[j]
 			var b:Vector2=route[j+1]
 			var normal:=(b-a).normalized().orthogonal()
-			var steps:=maxi(2,roundi(a.distance_to(b)/530))
+			var steps:=maxi(2,roundi(a.distance_to(b)/rng.randf_range(340,485)))
 			for k in range(1,steps):
-				var scale:=minf(220,a.distance_to(b)/steps*.36)
-				knots.append(a.lerp(b,float(k)/steps)+normal*direction*scale*rng.randf_range(.45,1.12))
+				var scale:=minf(295,a.distance_to(b)/steps*.53)
+				knots.append(a.lerp(b,float(k)/steps)+normal*direction*scale*rng.randf_range(.58,1.08))
 				direction*=-1
 			knots.append(b)
 		var line:=PackedVector2Array([knots[0]])
 		for j in knots.size()-1:
 			var a:=knots[j]
 			var b:=knots[j+1]
-			var n:=ceili(a.distance_to(b)/55)
+			var n:=ceili(a.distance_to(b)/40)
 			for k in range(1,n+1):
 				var point:=a.cubic_interpolate(b,knots[maxi(j-1,0)],knots[mini(j+2,knots.size()-1)],float(k)/n)
 				var prev:=line[-1]
@@ -368,7 +368,7 @@ const WAYSTATIONS := [
 	[Vector2(1740,790),"Reed Brush Pavilion","hall"],
 	[Vector2(3030,1150),"Willow Tea House","inn"],
 	[Vector2(2000,5900),"Camellia Lodge","inn"],
-	[Vector2(3600,5930),"Cloudbell Shrine","pagoda"],
+	[Vector2(3650,5980),"Cloudbell Shrine","pagoda"],
 	[Vector2(5950,6500),"Kingfisher Lookout","tower"]
 ]
 

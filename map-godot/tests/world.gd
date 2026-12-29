@@ -26,10 +26,22 @@ func run():
 	if reached.size()!=180 or total!=12960 or g.bridge_sites.is_empty() or g.tree_count==0 or g.lantern_points.is_empty():
 		failed=true
 	if g.channels.size()!=13: failed=true
+	for i in g.channels.size():
+		var length:=0.0
+		var original:=0.0
+		var curve:PackedVector2Array=g.channels[i]
+		var route:Array=g.RIVERS[i]
+		for j in curve.size()-1:
+			length+=curve[j].distance_to(curve[j+1])
+		for j in route.size()-1:
+			original+=route[j].distance_to(route[j+1])
+		if length<original*1.07: failed=true
 	for station in g.WAYSTATIONS:
 		var site:Vector2=station[0]
 		var y=g.height_at(site.x,site.y)
-		if g._river_distance(site.x,site.y)<80: failed=true
+		if g._river_distance(site.x,site.y)<80:
+			print("Channel too close to ",station[1])
+			failed=true
 		for side in [-30,30]:
 			for row in [-21,0,21]:
 				if absf(g.height_at(site.x+side,site.y+row)-y)>.1:
