@@ -32,7 +32,7 @@ func run():
 		var b=present[0]
 		if names.has(b.guardian_name) or b.realm!=z.high or not b.safe(g,b.home): failed=true
 		names[b.guardian_name]=z.name
-		if b.hp!=b.max_hp or b.max_hp!=roundf(b.GUARDIAN_HP*b.MIGHT[b.realm]) or b.max_hp<10*b.BASE_HP[b.species]*b.MIGHT[b.realm]*1.35:
+		if b.hp!=b.max_hp or b.max_hp!=roundf(b.GUARDIAN_HP*b.MIGHT[b.realm]) or b.max_hp<6*b.BASE_HP[b.species]*b.MIGHT[b.realm]:
 			print("Weak guardian ",b.guardian_name," ",b.max_hp)
 			failed=true
 		b.show_in(g.world)

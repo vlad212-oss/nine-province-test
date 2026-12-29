@@ -2,7 +2,7 @@
 
 Each of the 54 named natural places has a guardian in addition to the local wildlife. Look for five orbiting qi lights near the location marker. Guardians prefer safe ground within 110 m and can appear farther away where water, towns or steep slopes restrict placement.
 
-Guardians use their location's highest realm, have more than ten times the health of an ordinary beast and fight back when struck. All guardians of a realm have the same health: 2,850 times the realm's multiplier in the [README](README.md#beast-realms), so 4,845 at Qi Condensation and 22,800 at Ascension. They drop a core of their realm. Defeating one starts the usual realm-based respawn timer, which continues when you leave the area during the session.
+Guardians use their location's highest realm, have about 7 to 20 times the health of an ordinary beast of their realm and fight back when struck. All guardians of a realm have the same health: 2,850 times the realm's multiplier in the [README](README.md#beast-realms), so 4,845 at Qi Condensation and 22,800 at Ascension. They drop a core of their realm. Defeating one starts the usual realm-based respawn timer, which continues when you leave the area during the session.
 
 The three sprite sheets below follow the table in order, left to right, then top to bottom. Each guardian uses a single 96×96 pose with mirroring, movement and attack offsets. The ordinary nine species retain their eight-direction sheets.
 

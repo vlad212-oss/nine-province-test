@@ -2,7 +2,7 @@ extends "res://scripts/spells/training_dummy.gd"
 ## Shares damage, binding, venom and burning with the training targets.
 const NAMES:=["Jade-Hoof Deer","Moon Fox","Reef Turtle","Jade Python","Ironback Panda","Mirage Fox","Steppe Wolf","White Tiger","Ironhide Boar"]
 const REALMS=preload("res://scripts/cultivation/trials.gd").REALMS
-const BASE_HP:=[72,134,134,210,134,134,134,210,72]
+const BASE_HP:=[144,268,268,420,268,268,268,420,144]
 ## Health times this, and spirit points lost per hit, for each realm.
 const MIGHT:=[1.,1.3,1.7,2.3,3.,4.,5.5,8.]
 const DAMAGE:=[1.,1.,1.,1.5,2.,2.5,3.,4.]

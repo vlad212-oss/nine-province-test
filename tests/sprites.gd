@@ -31,7 +31,7 @@ func run():
 		b.cooldown=1.8
 		b.tick(.01)
 		check(b.sprite.frame_coords.x==8)
-		b.hit(500,"bolt")
+		b.hit(9999,"bolt")
 		b.tick(.6)
 		check(b.sprite.frame_coords.x==15)
 		b.tick(1)
