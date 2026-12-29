@@ -180,7 +180,9 @@ const EFFECTS = {
 }
 
 var known:Dictionary={1:true,2:true,3:true}
-var slots:Array=[1,2,3]
+const SLOTS:=9
+var slots:Array=[1,2,3,0,0,0,0,0,0]   # quick keys, 0 is empty
+var ready:=1                          # the spell F will cast
 var file:="user://nine_provinces_spells.cfg"
 
 func restore():
@@ -191,16 +193,20 @@ func restore():
 		for id in unlocked:
 			if id is int and id>0 and id<DATA.size(): known[id]=true
 	var equipped=cfg.get_value("spells","slots",[])
-	if equipped is Array and equipped.size()==3:
-		var unique:={}
-		for id in equipped:
-			if id is int and known.has(id): unique[id]=true
-		if unique.size()==3: slots=equipped.duplicate()
+	if equipped is Array and not equipped.is_empty():
+		# Older saves have three slots. Skip anything unknown or repeated.
+		slots.fill(0)
+		for i in mini(SLOTS,equipped.size()):
+			var id=equipped[i]
+			if id is int and known.has(id) and not slots.has(id): slots[i]=id
+	var chosen=cfg.get_value("spells","ready",slots[0])
+	ready=chosen if chosen is int and known.has(chosen) else 1
 
 func save() -> bool:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("spells","known",known.keys())
 	cfg.set_value("spells","slots",slots)
+	cfg.set_value("spells","ready",ready)
 	return cfg.save(file)==OK
 
 # Teachers, books and realm changes can all call this without the debug UI.
@@ -210,8 +216,27 @@ func learn(id:int) -> bool:
 	return save()
 
 func equip(id:int,slot:int) -> bool:
-	if not known.has(id) or slot<0 or slot>=3: return false
+	if not known.has(id) or slot<0 or slot>=SLOTS: return false
 	var previous:=slots.find(id)
 	if previous>=0: slots[previous]=slots[slot]
 	slots[slot]=id
+	ready=id
 	return save()
+
+func select(slot:int):
+	if slots[slot]>0: ready=slots[slot]
+
+## Next filled quick key, for the mouse wheel.
+func cycle(step:int):
+	var at:=slots.find(ready)
+	for i in SLOTS:
+		at=posmod(at+step,SLOTS)
+		if slots[at]>0:
+			ready=slots[at]
+			return
+
+## Learned spells in catalog order, or one school of them.
+func learned(school:=-1) -> Array:
+	var ids:=known.keys().filter(func(id): return school<0 or DATA[id][1]==school)
+	ids.sort()
+	return ids

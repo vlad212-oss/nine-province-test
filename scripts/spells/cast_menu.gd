@@ -1,0 +1,153 @@
+extends Control
+## Time stands still while this is open. Choosing a spell readies it, and F
+## casts it in the world or the arena.
+const Book=preload("res://scripts/spells/catalog.gd")
+const Fx=preload("res://scripts/spells/spell_fx.gd")
+const ROWS:=13
+const ROW_H:=32
+const LIST:=Rect2(318,142,470,ROWS*ROW_H)
+const SCHOOLS:=Rect2(96,142,206,15*28)
+var book:Book
+var caster            # anything with qi and timers; may be null
+var school:=-1        # -1 lists every school
+var ids:Array=[]
+var at:=0
+var top:=0
+var note:=""
+var previous_mouse:int
+
+func _ready():
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	hide()
+
+func open(new_book:Book,new_caster):
+	book=new_book
+	caster=new_caster
+	previous_mouse=Input.mouse_mode
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	note=""
+	if school>=0 and Book.DATA[book.ready][1]!=school: school=-1
+	fill()
+	move_to(maxi(0,ids.find(book.ready)))
+	show()
+
+func close():
+	hide()
+	book.save()
+	Input.mouse_mode=previous_mouse
+
+func fill():
+	ids=book.learned(school)
+	at=0
+	top=0
+	queue_redraw()
+
+func move_to(index:int):
+	if ids.is_empty(): return
+	at=clampi(index,0,ids.size()-1)
+	top=clampi(top,maxi(0,at-ROWS+1),at)
+	queue_redraw()
+
+func scroll(step:int):
+	top=clampi(top+step,0,maxi(0,ids.size()-ROWS))
+	at=clampi(at,top,mini(ids.size()-1,top+ROWS-1)) if not ids.is_empty() else 0
+	queue_redraw()
+
+func change_school(step:int):
+	# Skip schools without a learned spell.
+	for i in Book.SCHOOLS.size()+1:
+		school=wrapi(school+step,-1,Book.SCHOOLS.size())
+		if not book.learned(school).is_empty(): break
+	fill()
+
+func ready_spell():
+	if ids.is_empty(): return
+	book.ready=ids[at]
+	close()
+
+func handle(event:InputEvent):
+	if event is InputEventMouse:
+		var p:Vector2=event.position*Vector2(1200,720)/size
+		var row:=top+int((p.y-LIST.position.y)/ROW_H)
+		var over:=LIST.has_point(p) and row<ids.size()
+		if event is InputEventMouseMotion:
+			if over and row!=at: move_to(row)
+		elif event.pressed:
+			match event.button_index:
+				MOUSE_BUTTON_WHEEL_UP: scroll(-1)
+				MOUSE_BUTTON_WHEEL_DOWN: scroll(1)
+				MOUSE_BUTTON_RIGHT: close()
+				MOUSE_BUTTON_LEFT:
+					if over:
+						at=row
+						ready_spell()
+					elif SCHOOLS.has_point(p):
+						var pick:=int((p.y-SCHOOLS.position.y)/28)-1
+						if not book.learned(pick).is_empty():
+							school=pick
+							fill()
+		return
+	if not event is InputEventKey or not event.pressed: return
+	var key:int=event.physical_keycode
+	if event.echo and key not in [KEY_UP,KEY_DOWN,KEY_W,KEY_S]: return
+	match key:
+		KEY_Q,KEY_ESCAPE,KEY_BACKSPACE: close()
+		KEY_UP,KEY_W: move_to(posmod(at-1,maxi(1,ids.size())))
+		KEY_DOWN,KEY_S: move_to((at+1)%maxi(1,ids.size()))
+		KEY_PAGEUP: move_to(at-ROWS)
+		KEY_PAGEDOWN: move_to(at+ROWS)
+		KEY_LEFT,KEY_A: change_school(-1)
+		KEY_RIGHT,KEY_D: change_school(1)
+		KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_F: ready_spell()
+		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9:
+			if not ids.is_empty():
+				note="%s is on key %d"%[Book.DATA[ids[at]][0],key-KEY_1+1] if book.equip(ids[at],key-KEY_1) else "Could not save"
+				queue_redraw()
+
+func _draw():
+	if book==null: return
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
+	draw_rect(Rect2(0,0,1200,720),Color("07101a99"))
+	draw_rect(Rect2(76,52,1048,574),Color("0d1b25f2"))
+	draw_rect(Rect2(76,52,1048,574),Color("a98a55"),false,2)
+	Fx.text(self,"Choose a spell",Vector2(98,96),400,30,Fx.GOLD)
+	Fx.text(self,"Time stands still     ·     %d learned"%book.known.size(),Vector2(700,94),404,17,Fx.CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
+	Fx.text(self,"SCHOOL",Vector2(104,130),180,14,Fx.DIM)
+	for i in range(-1,Book.SCHOOLS.size()):
+		var y:=SCHOOLS.position.y+(i+1)*28
+		var tint:Color=Fx.PALE if i<0 else Book.SCHOOLS[i][3]
+		if i==school: draw_rect(Rect2(SCHOOLS.position.x,y,SCHOOLS.size.x,27),Color("284546"))
+		var some:=not book.learned(i).is_empty()
+		Fx.text(self,"All schools" if i<0 else Book.SCHOOLS[i][0],Vector2(104,y+19),190,16,tint if some else Color(Fx.DIM,.4))
+	Fx.text(self,"SPELL",Vector2(330,130),180,14,Fx.DIM)
+	Fx.text(self,"QI",Vector2(700,130),70,14,Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+	for n in range(top,mini(ids.size(),top+ROWS)):
+		var id:int=ids[n]
+		var row:Array=Book.DATA[id]
+		var y:=LIST.position.y+(n-top)*ROW_H
+		if n==at: draw_rect(Rect2(LIST.position.x,y,LIST.size.x,ROW_H-1),Color("40392a"))
+		draw_rect(Rect2(LIST.position.x,y+5,4,ROW_H-11),Book.SCHOOLS[row[1]][3])
+		var usable:bool=caster==null or (caster.timers[id]<=0 and caster.qi>=row[3])
+		var slot:=book.slots.find(id)
+		if slot>=0: Fx.text(self,str(slot+1),Vector2(332,y+22),16,15,Fx.CYAN)
+		Fx.text(self,row[0],Vector2(354,y+22),330,18,Fx.GOLD if id==book.ready else (Fx.PALE if usable else Fx.DIM))
+		var cooling:bool=caster!=null and caster.timers[id]>0
+		Fx.text(self,"%.1f s"%caster.timers[id] if cooling else str(row[3]),Vector2(700,y+22),70,17,Fx.PALE if usable else Color("e08a72"),HORIZONTAL_ALIGNMENT_RIGHT)
+	if ids.size()>ROWS:
+		var part:=float(ROWS)/ids.size()
+		draw_rect(Rect2(792,LIST.position.y,5,LIST.size.y),Color("22343c"))
+		draw_rect(Rect2(792,LIST.position.y+LIST.size.y*top/ids.size(),5,LIST.size.y*part),Fx.DIM)
+	if not ids.is_empty():
+		var row:Array=Book.DATA[ids[at]]
+		Fx.text(self,row[0],Vector2(822,172),280,24,Book.SCHOOLS[row[1]][3])
+		Fx.text(self,Book.SCHOOLS[row[1]][0],Vector2(822,200),280,15,Fx.DIM)
+		Fx.text(self,"%d qi     ·     %.1f s cooldown"%[row[3],row[4]],Vector2(822,240),280,17,Fx.PALE)
+		draw_multiline_string(ThemeDB.fallback_font,Vector2(822,282),Book.EFFECTS[row[2]],HORIZONTAL_ALIGNMENT_LEFT,280,18,-1,Fx.PALE)
+		if caster!=null: Fx.text(self,"You have %d qi"%int(caster.qi),Vector2(822,400),280,17,Fx.CYAN)
+		Fx.text(self,"Click or Enter    Ready this spell",Vector2(822,446),280,16,Fx.GOLD)
+		Fx.text(self,"1 – 9    Put on a quick key",Vector2(822,474),280,16,Fx.DIM)
+		Fx.text(self,note,Vector2(822,520),280,16,Fx.CYAN)
+	Fx.text(self,"↑ ↓  Spell       ← →  School       Q or Esc  Back       To learn more spells, close this and press B",Vector2(98,606),1006,16,Fx.DIM)
+	draw_rect(Rect2(0,632,1200,88),Color("0a151e"))
+	Fx.quick_bar(self,book,caster,650)

@@ -61,6 +61,7 @@ func movement() -> Vector2:
 	return Vector2(int(keys.has(KEY_D))-int(keys.has(KEY_A)),int(keys.has(KEY_S))-int(keys.has(KEY_W))).normalized()
 
 const Book=preload("res://scripts/spells/catalog.gd")
+const Fx=preload("res://scripts/spells/spell_fx.gd")
 var book:=Book.new()
 var pulse_color:=CYAN
 var pulse:=0.0
@@ -72,7 +73,6 @@ var slow:=0.0
 var distraction:=0.0
 var decoy:=Vector2.ZERO
 var qi:=100.0
-var skill:=1
 var timers:=PackedFloat32Array()
 var shots:Array=[]
 var yaw:=-PI/2
@@ -111,7 +111,7 @@ func key(code:int,down:bool):
 	if health<=0 or foes.is_empty(): return
 	keys[code]=true
 	match code:
-		KEY_1,KEY_2,KEY_3: skill=code-KEY_1+1
+		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9: book.select(code-KEY_1)
 		KEY_F: cast()
 		KEY_SPACE:
 			if height==0: vy=5.2
@@ -121,7 +121,7 @@ func key(code:int,down:bool):
 			last_shift=time
 
 func cast():
-	var id:int=book.slots[skill-1]
+	var id:int=book.ready
 	var row:Array=Book.DATA[id]
 	var effect:String=row[2]
 	var power:int=row[5]
@@ -340,8 +340,7 @@ func paint(ui):
 	if arena==null: return
 	ui.draw_texture_rect(arena.get_texture(),Rect2(0,0,1200,720),false)
 	for pr in shots:
-		if pr.skill<=3: _draw_palm_shot(ui,pr)
-		else: draw_spell(ui,pr)
+		Fx.shot(ui,camera,3,time,pr)
 	if pulse>0: ui.circle(Vector2(600,360),20+(.36-pulse)*620,Color(pulse_color,pulse*2),4)
 	if distraction>0:
 		var ghost:=arena.point(decoy,1.2)
@@ -358,7 +357,7 @@ func paint(ui):
 			ui.draw_rect(Rect2(sp-Vector2(45,0),Vector2(90,6)),Color("331a2a"))
 			ui.draw_rect(Rect2(sp-Vector2(45,0),Vector2(90.0*s.hp/s.maximum,6)),GOLD if s.leader else CRIMSON)
 	ui.draw_rect(Rect2(0,0,1200,56),Color("081427cb"))
-	ui.draw_rect(Rect2(0,618,1200,102),Color("081427df"))
+	ui.draw_rect(Rect2(0,582,1200,138),Color("081427df"))
 	ui.text_at("SPIRIT PLANE     /     "+(NAMES[tier] if major else "Restless shades")+"      ·      %d remaining"%foes.size(),36,22,GOLD)
 	ui.circle(Vector2(600,360),8,PALE,2)
 	ui.draw_circle(Vector2(600,360),2,CYAN)
@@ -370,92 +369,10 @@ func paint(ui):
 			effects.append("%s %.1f"%[["Guard","Reflect","Rebirth","Power","Slow","Haste","Decoy"][i],durations[i]])
 	if effects.size()>0: ui.text_at("    ".join(effects),88,17,CYAN)
 	if message_time>0: ui.text_at(feedback,412,18,GOLD)
-	for i in range(1,4):
-		var id:int=book.slots[i-1]
-		var row:Array=Book.DATA[id]
-		var label:="%d   %s   ·   "%[i,row[0]]+("%.1fs"%timers[id] if timers[id]>0 else "%d qi"%row[3])
-		ui.text_at(label,652,14 if label.length()>32 else 19,GOLD if i==skill else PALE,200+(i-1)*400)
-	ui.text_at("Spirit %d / 5      Qi %d / 100       Click or F   Cast       B   Spells       Space   Jump       Esc   Retreat"%[health,int(qi)],695,19,CYAN)
+	var chosen:Array=Book.DATA[book.ready]
+	ui.text_at(chosen[0]+"   ·   "+("%.1fs"%timers[book.ready] if timers[book.ready]>0 else "%d qi"%chosen[3]),606,20,GOLD)
+	Fx.quick_bar(ui,book,self,628)
+	ui.text_at("Spirit %d / 5      Qi %d / 100       F   Cast       Q   Choose spell       Space   Jump       Esc   Retreat"%[health,int(qi)],695,19,CYAN)
 	if time<.65:
 		ui.draw_rect(Rect2(0,0,1200,720),Color(CYAN,.85*(1-time/.65)))
 		ui.circle(Vector2(600,360),time*1140,GOLD,5)
-
-func _draw_palm_shot(overlay,pr: Dictionary) -> void:
-	var scale_ui:Vector2=overlay.size/Vector2(1200,720)
-	var pos: Vector3 = pr["pos"]
-	if camera.is_position_behind(pos):
-		return
-	var sk: int = pr["skill"]
-	var dist := maxf(1.2, camera.position.distance_to(pos))
-	var base: float = [0.0, 30.0, 52.0, 96.0][sk]
-	var r := clampf(base * 9.0 / dist, 7.0, 190.0)
-	var sp := _to_screen(pos)
-	# smooth trail
-	var trail: Array = pr["trail"]
-	for i in trail.size():
-		var tp: Vector3 = trail[i]
-		if camera.is_position_behind(tp):
-			continue
-		var tsp := _to_screen(tp)
-		var f := 1.0 - float(i) / float(maxi(1, trail.size()))
-		overlay.draw_circle(tsp, r * 0.75 * f,
-			Color(0.45, 0.8, 1.0, 0.16 * f * float(sk)))
-	# outer glow — smoother and larger for harder skills
-	for ring in 4:
-		var rr := r * (1.9 - float(ring) * 0.32)
-		overlay.draw_circle(sp, rr,
-			Color(0.4, 0.78, 1.0, 0.05 + 0.035 * float(sk)))
-	# the palm itself: a glowing handprint, fingers up
-	var palm_col := Color(0.82, 0.96, 1.0, 0.95)
-	var core_col := Color(1.0, 1.0, 1.0, 0.98)
-	# fingers: four long, thumb to the side
-	var finger_len := [0.78, 1.0, 1.08, 0.92]
-	for i in 4:
-		var fx := sp.x + (float(i) - 1.5) * r * 0.34
-		var top: float = sp.y - r * (0.55 + finger_len[i] * 0.75)
-		overlay.draw_line(Vector2(fx, sp.y - r * 0.25), Vector2(fx, top),
-			palm_col, r * 0.3, true)
-		overlay.draw_circle(Vector2(fx, top), r * 0.15, palm_col)
-	# thumb
-	overlay.draw_line(sp + Vector2(-r * 0.42, r * 0.18),
-		sp + Vector2(-r * 0.95, -r * 0.42), palm_col, r * 0.3, true)
-	overlay.draw_circle(sp + Vector2(-r * 0.95, -r * 0.42), r * 0.15, palm_col)
-	# palm pad
-	overlay.draw_set_transform(sp*scale_ui, 0.0, scale_ui*Vector2(1.0, 1.18))
-	overlay.draw_circle(Vector2.ZERO, r * 0.62, palm_col)
-	overlay.draw_circle(Vector2.ZERO, r * 0.38, core_col)
-	overlay.draw_set_transform(Vector2.ZERO, 0.0, scale_ui)
-	# rotating qi ring for wave / heavenly palm
-	if sk >= 2:
-		var rr := r * (1.45 + 0.12 * sin(time * 9.0))
-		overlay.draw_arc(sp, rr, time * 2.6, time * 2.6 + TAU * 0.82, 64,
-			Color(0.65, 0.92, 1.0, 0.85), 3.0 + float(sk), true)
-	if sk >= 3:
-		var rr2 := r * 1.85
-		overlay.draw_arc(sp, rr2, -time * 1.7, -time * 1.7 + TAU * 0.7, 72,
-			Color(1.0, 0.9, 0.6, 0.8), 4.0, true)
-
-
-
-func draw_spell(ui,pr:Dictionary):
-	if camera.is_position_behind(pr.pos): return
-	var id:int=pr.skill
-	var school:Array=Book.SCHOOLS[Book.DATA[id][1]]
-	var tint:Color=school[3]
-	var rank:float=float(id-school[1])/(school[2]-school[1])
-	var grid:=lerpf(3,1,rank)
-	var point:=_to_screen(pr.pos).snapped(Vector2.ONE*grid)
-	var radius:=clampf(175*(1+rank)/maxf(1,camera.position.distance_to(pr.pos)),5,75)
-	for j in pr.trail.size():
-		if camera.is_position_behind(pr.trail[j]): continue
-		var tail:=_to_screen(pr.trail[j]).snapped(Vector2.ONE*grid)
-		ui.draw_line(point,tail,Color(tint,.34),radius/(2+j))
-		point=tail
-	point=_to_screen(pr.pos)
-	ui.spark(point,radius*.48,tint)
-	var count:=int(5+rank*34)
-	ui.draw_arc(point,radius,time*4,time*4+TAU*.86,count,tint,3,rank>.4)
-	if Book.DATA[id][1]==1:
-		ui.draw_line(point-Vector2(radius*.8,radius),point+Vector2(radius*.8,radius),PALE,4)
-	else:
-		ui.draw_arc(point,radius*1.38,-time*5,-time*5+PI,count,Color(tint,.65),2)

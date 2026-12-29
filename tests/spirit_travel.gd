@@ -41,9 +41,11 @@ func run():
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
 	root.push_input(click,true)
+	var unspent:bool=f.qi==100   # a click must not cast
+	press(KEY_F)
 	await process_frame
 	await process_frame
-	var ok:bool=f.height>0 and f.camera.position.y>initial.y and f.skill==2 and f.qi<85 and f.yaw< -PI/2
+	var ok:bool=unspent and f.height>0 and f.camera.position.y>initial.y and f.book.ready==2 and f.qi<85 and f.yaw< -PI/2
 	var frozen:float=f.time
 	press(KEY_B)
 	await process_frame

@@ -1,5 +1,6 @@
 extends Control
 const Book=preload("res://scripts/spells/catalog.gd")
+const Fx=preload("res://scripts/spells/spell_fx.gd")
 const GOLD=Color("f2c37a")
 const PALE=Color("f4ebd8")
 const DIM=Color("95aaa9")
@@ -47,7 +48,7 @@ func handle(event:InputEvent):
 			elif p.y>=146 and p.y<596 and p.x>=330 and p.x<745:
 				id=mini(group[2],group[1]+int((p.y-146)/30))
 				note=""
-			elif p.y>=602 and p.y<652: bind_slot(clampi(int(p.x/400),0,2))
+			elif p.y>=602 and p.y<652: bind_slot(clampi(int((p.x-40)/124.5),0,8))
 			elif p.x>760 and p.y>=443 and p.y<=486: key=KEY_ENTER
 			elif p.x>760 and p.y>=490 and p.y<=536: key=KEY_L
 			elif p.y<90 and p.x>1060: key=KEY_ESCAPE
@@ -66,9 +67,10 @@ func handle(event:InputEvent):
 		KEY_L:
 			for n in range(1,Book.DATA.size()): book.known[n]=true
 			note="All techniques learned." if book.save() else "Could not save changes."
-		KEY_1,KEY_2,KEY_3: bind_slot(key-KEY_1)
+		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9: bind_slot(key-KEY_1)
 		KEY_R:
-			book.slots=[1,2,3]
+			book.slots=[1,2,3,0,0,0,0,0,0]
+			book.ready=1
 			note="Original palms equipped." if book.save() else "Could not save changes."
 	queue_redraw()
 
@@ -86,7 +88,7 @@ func _draw():
 	line("B   Close",1070,72,17,DIM)
 	line("SCHOOLS",52,127,16,DIM)
 	line("TECHNIQUES",353,127,16,DIM)
-	line("SPIRIT PLANE",774,127,16,DIM)
+	line("DETAILS",774,127,16,DIM)
 	for row in Book.SCHOOLS.size():
 		var g:Array=Book.SCHOOLS[row]
 		if school==row: draw_rect(Rect2(44,146+row*30,280,29),Color("244241"))
@@ -107,8 +109,9 @@ func _draw():
 		draw_rect(Rect2(770,443+49*i,374,41),Color("284546") if i==0 else Color("27323b"))
 		line("Enter     Learn selected" if i==0 else "L           Learn all 120",790,470+49*i,18,PALE)
 	line(note,774,568,17,GOLD)
-	for i in 3:
-		var x:=40+i*380
-		draw_rect(Rect2(x,602,360,48),Color("1b3337"))
-		line("%d    %s"%[i+1,Book.DATA[book.slots[i]][0]],x+14,633,19,JADE,333)
-	line("← →   School       ↑ ↓   Technique       1 / 2 / 3   Equip selected       R   Restore palms       Esc   Close",52,685,17,DIM,1090)
+	for i in Book.SLOTS:
+		var x:=40+i*124.5
+		draw_rect(Rect2(x,602,120,48),Color("1b3337"))
+		line(str(i+1),int(x)+7,632,15,JADE,14)
+		if book.slots[i]>0: Fx.label(self,Book.DATA[book.slots[i]][0],Vector2(x+22,608),94,JADE)
+	line("← →   School       ↑ ↓   Technique       1 – 9   Put on quick key       R   Restore palms       Esc   Close",52,685,17,DIM,1090)

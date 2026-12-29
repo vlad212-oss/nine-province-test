@@ -54,6 +54,8 @@ var population:=preload("res://scripts/townsfolk.gd").new()
 var street_obstacles:=[]
 var spellbook:=preload("res://scripts/spells/spellbook.gd").new()
 var cultivation:=preload("res://scripts/cultivation/breakthrough.gd").new()
+var magic:=preload("res://scripts/spells/world_magic.gd").new()
+var cast_menu:=preload("res://scripts/spells/cast_menu.gd").new()
 var world: Node3D
 var camera: Camera3D
 var hud_label: Label
@@ -113,9 +115,13 @@ func _ready() -> void:
 	var overlay:=CanvasLayer.new()
 	overlay.layer=10
 	add_child(overlay)
+	overlay.add_child(magic)
 	overlay.add_child(cultivation)
 	overlay.add_child(spellbook)
+	overlay.add_child(cast_menu)
 	cultivation.spellbook=spellbook
+	cultivation.cast_menu=cast_menu
+	magic.setup(self,spellbook.book)
 	_update_camera(0.0)
 
 # ---------------------------------------------------------------- scene ---
@@ -1165,17 +1171,18 @@ func _multimesh(mesh: Mesh, material: Material, transforms: Array, colours: Arra
 
 const PLAYER_RADIUS := 0.4
 const SOLID_CELL := 16.0
-var solids := {}   # Vector2i cell -> Array of [centre, x axis, half size]
+var solids := {}   # Vector2i cell -> Array of [centre, x axis, half size, top]
 
 ## Registers a mesh-space box as a solid footprint on the ground plane.
 func _solid(tr:Transform3D, box:AABB):
 	var centre := tr*box.get_center()
 	var x := Vector2(tr.basis.x.x,tr.basis.x.z)
 	var z := Vector2(tr.basis.z.x,tr.basis.z.z)
-	_block(Vector2(centre.x,centre.z),x.normalized(),Vector2(box.size.x*x.length(),box.size.z*z.length())*.5)
+	_block(Vector2(centre.x,centre.z),x.normalized(),Vector2(box.size.x*x.length(),box.size.z*z.length())*.5,(tr*box).end.y)
 
-func _block(centre:Vector2, axis:Vector2, half:Vector2):
-	var entry := [centre,axis,half]
+func _block(centre:Vector2, axis:Vector2, half:Vector2, top := INF):
+	if top==INF: top=height_at(centre.x,centre.y)+5
+	var entry := [centre,axis,half,top]
 	var reach := Vector2.ONE*(half.length()+PLAYER_RADIUS)
 	var low := ((centre-reach)/SOLID_CELL).floor()
 	var high := ((centre+reach)/SOLID_CELL).floor()
@@ -1200,6 +1207,15 @@ func overlap(p:Vector2) -> float:
 		else:
 			deepest=maxf(deepest,PLAYER_RADIUS-local.distance_to(closest))
 	return deepest
+
+## Whether a point is inside a building, wall or trunk. Used by spells.
+func solid_at(pos:Vector3) -> bool:
+	var p := Vector2(pos.x,pos.z)
+	for s in _solids_near(p):
+		if pos.y>s[3]: continue
+		var local := _to_solid(p,s).abs()
+		if local.x<s[2].x and local.y<s[2].y: return true
+	return false
 
 func _to_solid(p:Vector2, s:Array) -> Vector2:
 	var d:Vector2 = p-s[0]
@@ -1648,7 +1664,7 @@ func _build_hud() -> void:
 
 func _refresh_help() -> void:
 	if player_mode:
-		help_label.text = "PLAYER  E trade · B spells · WASD move · mouse look · Shift sprint · Space jump · CapsLock qi-run · Tab/V free cam · C cultivate · F2 FPS"
+		help_label.text = "PLAYER  F cast · Q choose spell · 1–9 quick spells · B learn spells · E trade · Shift sprint · Space jump · CapsLock qi-run · C cultivate · Tab free cam"
 	else:
 		help_label.text = "FREE CAM  B spells · WASD fly · mouse look · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · C cultivate · F2 FPS"
 
@@ -1668,16 +1684,28 @@ func _unhandled_input(event: InputEvent) -> void:
 	if spellbook.visible:
 		spellbook.handle(event)
 		return
+	if cast_menu.visible:
+		cast_menu.handle(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_B and market.active<0:
 		if cultivation.visible and cultivation.mode==cultivation.Mode.FIGHT:
 			cultivation.fight.keys.clear()
 		if cultivation.trial!=null: cultivation.trial.release_keys()
 		spellbook.open()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Q,KEY_BACKSPACE] and market.active<0:
+		if cultivation.visible and cultivation.mode==cultivation.Mode.FIGHT:
+			cultivation.fight.keys.clear()
+			cast_menu.open(spellbook.book,cultivation.fight)
+			return
+		if player_mode and not cultivation.visible:
+			cast_menu.open(spellbook.book,magic)
+			return
 	if cultivation.visible:
 		cultivation.handle(event)
 		return
 	if player_mode and market.handle(event,player_pos): return
+	if player_mode and magic.handle(event): return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_C:
 		cultivation.open()
 		return
@@ -1719,6 +1747,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _toggle_mode() -> void:
 	player_mode = not player_mode
+	magic.reset()
 	if player_mode:
 		# Drop in where the free cam is looking, if it is low enough;
 		# otherwise return to the last player spot (Greenstream first time).
@@ -1744,14 +1773,17 @@ func _key(code: Key) -> bool:
 	return Input.is_physical_key_pressed(code)
 
 func _process(delta: float) -> void:
-	if market.active>=0 or cultivation.visible or spellbook.visible: return
+	magic.visible=player_mode and market.active<0 and not cultivation.visible
+	if market.active>=0 or cultivation.visible or spellbook.visible or cast_menu.visible: return
 	time += delta
 	if player_mode:
 		_step_player(delta)
+		_update_camera(delta)
+		magic.tick(minf(delta,.1))
 	else:
 		_step_free_cam(delta)
 	_update_camera(delta)
-	population.tick(self,delta)
+	population.tick(self,delta*(.45 if magic.slow>0 else 1.0))
 	fps_timer += delta
 	if fps_timer >= 0.5:
 		fps_timer = 0.0
@@ -1814,6 +1846,7 @@ func _step_player(delta: float) -> void:
 	if _key(KEY_A):
 		move -= right
 	var speed := 30.0 if qi_run else 9.0 if _key(KEY_SHIFT) else 5.0
+	if magic.haste>0: speed*=1.6
 	if move.length() > 0.0:
 		var from := Vector2(player_pos.x,player_pos.z)
 		var stride := move.normalized()*speed*minf(delta,.1)
