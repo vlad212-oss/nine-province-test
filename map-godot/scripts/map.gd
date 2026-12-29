@@ -198,7 +198,7 @@ func _raw_height(x: float, z: float) -> float:
 		amp += weights[i] * float(PROVINCE_AMP[Towns.PROVINCES[i][0]])
 	var n := noise.get_noise_2d(x, z) * 0.5 + 0.5
 	var h := 14.0 + amp * (0.25 + 0.75 * n * n)
-	# Named relief. Celestial Peak is the highest summit (~950 m).
+	# Named relief. Celestial Peak is an inland summit (~950 m).
 	h += _gauss(x, z, 1450, 2250, 950, 880)          # Celestial Peak
 	h += _gauss(x, z, 900, -2150, 800, 400)          # Mount Song
 	h += _gauss(x, z, 5200, -2250, 1500, 470)        # Red Hills
@@ -249,8 +249,44 @@ func height_at(x: float, z: float) -> float:
 	if u+v <= 1.0: return a+(b-a)*u+(c-a)*v
 	return d+(c-d)*(1-u)+(b-d)*(1-v)
 
+# The playable grid stays unchanged. Extra rows carry the distant skyline
+# beyond the camera limits and keep the Eastern Sea inside a mountain basin.
+const MARGIN := 46
+
+func _frontier(x:float,z:float,base:float) -> float:
+	var dx := absf(x)-WORLD_W*.5
+	var dz := absf(z)-WORLD_H*.5
+	var edge := maxf(dx,dz)
+	var corner := smoothstep(-4200,0,minf(dx,dz))
+	if edge < -4300: return base
+	var warp := noise.get_noise_2d(x*1.7,z*1.7)
+	var fold := noise.get_noise_2d(x*4.2+500,z*4.2)
+	var detail := noise.get_noise_2d(x*10,z*10)
+	var ridge := pow(1.0-absf(fold),3.0)
+	var h := base
+	if corner > 0:
+		var relief := 0.0
+		if x<0 and z<0: # wind-cut sandstone terraces
+			relief=310*smoothstep(-.2,.12,warp+fold*.36)+85*ridge
+		elif x>0 and z<0: # ice spurs
+			relief=390+550*ridge+290*warp
+		elif x<0: # steep karst clusters
+			relief=610*smoothstep(.03,.51,fold+warp*.45)+90*ridge
+		else: # coastal stacks and channels
+			relief=530*smoothstep(.05,.52,fold+warp*.5)-75
+		h+=corner*relief
+	var d := edge+warp*540+fold*140
+	var start := 40.0 if dx>dz and x>0 else -1150.0
+	var rise := smoothstep(start,1250,d)
+	var crest := 1.0-smoothstep(1300,2900,d)
+	var outer := smoothstep(2000,3450,d)
+	var rock := 1330+1050*ridge+480*warp+340*detail
+	var distant := 2050+1050*(1.0-absf(warp))+510*fold+240*detail
+	return lerpf(h,rock*(.64+.36*crest)+outer*(distant-rock*.64),rise)
+
 func _terrain_sample(x:float,z:float) -> float:
-	var h := _raw_height(x, z)
+	var base := _raw_height(x,z)
+	var h := _frontier(x,z,base)
 	var closest := INF
 	var level := h
 	var cell := Vector2i(floori(x / 900.0), floori(z / 900.0))
@@ -266,6 +302,7 @@ func _terrain_sample(x:float,z:float) -> float:
 				if d-r < closest:
 					closest = d-r
 					level = town_height[i]
+	h = lerpf(base,h,smoothstep(230,730,closest))
 	return lerpf(level,h,smoothstep(138.0,230.0,closest))
 
 # -------------------------------------------------------------- terrain ---
@@ -282,6 +319,8 @@ func _terrain_colour(x: float, z: float, h: float, slope: float) -> Color:
 	col = col.lightened(grain)
 	if h < 2.0:
 		col = Color(0.16, 0.30, 0.38)            # seabed / shore
+	elif x < -8600 and z < -5100 and h < 850:
+		col = col.lerp(Color(.68,.39,.22).lightened(grain),smoothstep(80,360,h))
 	elif h > 620.0:
 		col = col.lerp(Color(0.82, 0.85, 0.88), smoothstep(620.0, 880.0, h))  # snow caps
 	if slope > 0.55:
@@ -296,32 +335,40 @@ func _build_terrain() -> void:
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
 	var indices := PackedInt32Array()
-	var heights := surface_rows
+	var heights := []
+	var nx := GRID_X+2*MARGIN
+	var nz := GRID_Z+2*MARGIN
 	var step_x := WORLD_W / float(GRID_X)
 	var step_z := WORLD_H / float(GRID_Z)
-	for gz in GRID_Z + 1:
+	for gz in nz + 1:
 		var row: Array = []
-		for gx in GRID_X + 1:
-			var x := -WORLD_W * 0.5 + gx * step_x
-			var z := -WORLD_H * 0.5 + gz * step_z
-			row.append(_terrain_sample(x, z))
+		for gx in nx + 1:
+			var x := -WORLD_W * 0.5 + (gx-MARGIN) * step_x
+			var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
+			if gx<MARGIN or gz<MARGIN or gx>GRID_X+MARGIN or gz>GRID_Z+MARGIN:
+				var base := _raw_height(x,z) if maxf(absf(x)-WORLD_W*.5,absf(z)-WORLD_H*.5)<1700 else 0.0
+				row.append(_frontier(x,z,base))
+			else:
+				row.append(_terrain_sample(x,z))
+		if gz>=MARGIN and gz<=GRID_Z+MARGIN:
+			surface_rows.append(row.slice(MARGIN,MARGIN+GRID_X+1))
 		heights.append(row)
-	for gz in GRID_Z + 1:
-		for gx in GRID_X + 1:
-			var x := -WORLD_W * 0.5 + gx * step_x
-			var z := -WORLD_H * 0.5 + gz * step_z
+	for gz in nz + 1:
+		for gx in nx + 1:
+			var x := -WORLD_W * 0.5 + (gx-MARGIN) * step_x
+			var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
 			var h: float = heights[gz][gx]
-			var hx: float = heights[gz][mini(gx + 1, GRID_X)] - heights[gz][maxi(gx - 1, 0)]
-			var hz: float = heights[mini(gz + 1, GRID_Z)][gx] - heights[maxi(gz - 1, 0)][gx]
+			var hx: float = heights[gz][mini(gx + 1, nx)] - heights[gz][maxi(gx - 1, 0)]
+			var hz: float = heights[mini(gz + 1, nz)][gx] - heights[maxi(gz - 1, 0)][gx]
 			var normal := Vector3(-hx / (2.0 * step_x), 1.0, -hz / (2.0 * step_z)).normalized()
 			verts.append(Vector3(x, h, z))
 			normals.append(normal)
-			colours.append(_terrain_colour(x, z, h, 1.0 - normal.y + absf(hx) / step_x * 0.4))
-	for gz in GRID_Z:
-		for gx in GRID_X:
-			var a := gz * (GRID_X + 1) + gx
+			colours.append(_terrain_colour(x, z, h, 1.0 - normal.y + Vector2(hx/step_x,hz/step_z).length() * 0.4))
+	for gz in nz:
+		for gx in nx:
+			var a := gz * (nx + 1) + gx
 			var b := a + 1
-			var c := a + GRID_X + 1
+			var c := a + nx + 1
 			var d := c + 1
 			indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
 	var arrays := []
@@ -333,6 +380,7 @@ func _build_terrain() -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
+	mi.name = "FrontierTerrain"
 	mi.mesh = mesh
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://scripts/terrain.gdshader")
@@ -342,9 +390,9 @@ func _build_terrain() -> void:
 func _build_sea() -> void:
 	var sea := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(16000, WORLD_H + 8000)
+	plane.size = Vector2(7600, WORLD_H + 3600)
 	sea.mesh = plane
-	sea.position = Vector3(14800, 1.5, 0)
+	sea.position = Vector3(10400, 1.5, 0)
 	var m := _mat(Color(0.10, 0.26, 0.38, 0.92))
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sea.material_override = m
@@ -684,13 +732,19 @@ func _build_trees():
 	var groups := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed=777
-	for attempt in 60000:
-		if tree_count>=9000: break
+	# Group frontier trees into groves at the foot of the crags.
+	var grove_count := 0
+	for attempt in 65000:
+		if attempt>=5000 and tree_count>=9000+grove_count: break
 		var x := rng.randf_range(-WORLD_W*.5,WORLD_W*.5)
 		var z := rng.randf_range(-WORLD_H*.5,WORLD_H*.5)
+		if attempt<5000:
+			x = (1 if attempt%2 else -1)*rng.randf_range(8600,12000)
+			z = (1 if attempt%4<2 else -1)*rng.randf_range(5400,8500)
+			if noise.get_noise_2d(x*5,z*5)<.04: continue
 		var region:int = _province_weights(x,z)[1]
 		var density:float = [.35,.95,.55,1.0,.5,.04,.18,.9,.4][region]
-		if rng.randf()>density: continue
+		if attempt>=5000 and rng.randf()>density: continue
 		var y := height_at(x,z)
 		if y<3 or y>850 or _river_distance(x,z)<22 or road_distance(Vector2(x,z))<7: continue
 		var near_town := false
@@ -707,6 +761,7 @@ func _build_trees():
 		if not groups.has(tex): groups[tex]=[]
 		groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*height),Vector3(x,y+height*.48,z)))
 		tree_count+=1
+		if attempt<5000: grove_count+=1
 	# Vernacular planting at street scale, including the player's first approach.
 	for town in Towns.TOWNS:
 		var region := Regions.FOLDERS.find(String(town[1]).to_lower())
@@ -740,7 +795,10 @@ func _build_labels() -> void:
 		var label := Label3D.new()
 		label.text = String(t[0])
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.pixel_size = 2.6 if t[2] == "main" else 2.0 if t[2] == "big" else 1.5 if t[2] == "medium" else 1.15
+		label.fixed_size = true
+		label.pixel_size = .00135 if t[2]=="main" else .001 if t[2]=="big" else .00085
+		label.visibility_range_begin = 110
+		label.visibility_range_begin_margin = 40
 		label.font_size = 48
 		label.modulate = Color(0.98, 0.90, 0.74)
 		label.outline_size = 10
@@ -754,7 +812,8 @@ func _build_labels() -> void:
 		var label := Label3D.new()
 		label.text = String(p[0]).to_upper()
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.pixel_size = 9.0
+		label.fixed_size = true
+		label.pixel_size = .00165
 		label.font_size = 64
 		label.modulate = Color(0.92, 0.85, 0.66, 0.85)
 		label.outline_size = 12
@@ -917,8 +976,8 @@ func _step_free_cam(delta: float) -> void:
 	var speed := fly_speed * (4.0 if _key(KEY_SHIFT) else 1.0)
 	if move.length() > 0.0:
 		cam_pos += move.normalized() * speed * delta
-	cam_pos.x = clampf(cam_pos.x, -WORLD_W * 0.62, WORLD_W * 0.62)
-	cam_pos.z = clampf(cam_pos.z, -WORLD_H * 0.62, WORLD_H * 0.62)
+	cam_pos.x = clampf(cam_pos.x, -WORLD_W * 0.5, WORLD_W * 0.5)
+	cam_pos.z = clampf(cam_pos.z, -WORLD_H * 0.5, WORLD_H * 0.5)
 	cam_pos.y = clampf(cam_pos.y, height_at(cam_pos.x, cam_pos.z) + 2.0, 12000.0)
 
 func _step_player(delta: float) -> void:

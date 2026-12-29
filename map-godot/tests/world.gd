@@ -29,5 +29,22 @@ func run():
 		var y=g.walk_height(b[0].x,b[0].y)
 		if not is_finite(y) or y < b[2][6]-.001:
 			failed=true
+	# Check the actual outer mesh, including both sides of each corner.
+	for node in g.world.get_children():
+		if node is Label3D and not node.fixed_size: failed=true
+	var terrain=g.world.get_node("FrontierTerrain")
+	var data=terrain.mesh.surface_get_arrays(0)
+	var vertices:PackedVector3Array=data[Mesh.ARRAY_VERTEX]
+	var lowest=INF
+	var highest=-INF
+	for v in vertices:
+		var distance=maxf(absf(v.x)-g.WORLD_W*.5,absf(v.z)-g.WORLD_H*.5)
+		if distance>=3200:
+			lowest=minf(lowest,v.y)
+			highest=maxf(highest,v.y)
+	if not is_finite(lowest) or lowest<1000: failed=true
+	print("Outer range ",lowest," to ",highest," m")
+	for t in g.Towns.TOWNS:
+		if absf(g.height_at(t[4],t[5])-maxf(5,g._raw_height(t[4],t[5])))>.01: failed=true
 	if failed: push_error("Generated world check failed")
 	quit(1 if failed else 0)

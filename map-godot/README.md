@@ -14,9 +14,10 @@ Town data lives in scripts/towns.gd.
 - All 180 towns (1 main / 1 big / 6 medium / 12 small per province),
   names, populations and known-for notes from the province gazetteer;
   positions adapted from the province map layout.
-- Generated heightmap terrain (~256x192 grid) with province biome
-  vertex colours, relief x1.2 feel, Celestial Peak highest at ~950 m,
+- Generated heightmap terrain (256×192 playable cells plus 46 outer cells on each side) with province biome
+  vertex colours, relief x1.2 feel, inland Celestial Peak at ~950 m,
   Nanling massif with a softer west flank, carved rivers, eastern sea.
+- Snowy border ranges enclose the Eastern Sea. The corners feature sandstone terraces, glacial ridges, karst hills and coastal stacks with scattered groves.
 - Connected roads follow terrain triangles. Raised stone bridges carry
   the walking surface over river crossings.
 - 12,960 houses and inns, tiered walls, open gates, market stalls,
