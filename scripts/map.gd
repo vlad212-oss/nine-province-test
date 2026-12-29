@@ -1671,6 +1671,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_B and market.active<0:
 		if cultivation.visible and cultivation.mode==cultivation.Mode.FIGHT:
 			cultivation.fight.keys.clear()
+		if cultivation.trial!=null: cultivation.trial.release_keys()
 		spellbook.open()
 		return
 	if cultivation.visible:
