@@ -20,7 +20,10 @@ void fragment() {
 	float d=bank+rough;
 	if(d>1.18+rough*.5) discard;
 	float distance_fade=1.0-smoothstep(12.0,95.0,length(VERTEX));
+	// UV.x counts travel time, so the same step in time covers more metres where
+	// the river is steep. UV2.y is that speed: 1 on level ground.
 	float flow=UV.x-TIME*.86;
+	float rapids=clamp((UV2.y-1.0)/3.5,0.0,1.0);
 	float riffle=noise2(vec2(flow*.68,UV.y*5.2+noise2(p*.65)*2.1));
 	float pools=noise2(p*.083);
 	float shoal=smoothstep(-6.0,-.2,d+1.6*(pools-.5));
@@ -30,6 +33,11 @@ void fragment() {
 	water+=vec3(.07,.08,.105)*pow(1.0-clamp(VIEW.z,0.0,1.0),2.0);
 	float foam=(1.0-smoothstep(.04,.28,abs(d+.17)))*smoothstep(.43,.69,riffle);
 	water+=vec3(.27,.31,.26)*foam*distance_fade;
+	// White water: thin streaks along the current, broken up into flecks.
+	float streaks=noise2(vec2(flow*1.3,UV.y*4.5+noise2(p*.4)*1.5));
+	float flecks=noise2(vec2(flow*5.0,UV.y*9.0));
+	float white=smoothstep(.80-.16*rapids,1.0-.06*rapids,streaks*.72+flecks*.38)*rapids;
+	water=mix(water,vec3(.50,.62,.63),white*.75*(1.0-smoothstep(60.0,420.0,length(VERTEX))));
 	vec3 silt=mix(vec3(.088,.084,.061),vec3(.23,.185,.115),noise2(p*1.6));
 	silt*=.72+.45*grain(p);
 	ALBEDO=mix(water,silt,smoothstep(-.05,.08,d));

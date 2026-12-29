@@ -5,6 +5,7 @@ extends RefCounted
 const Beast:=preload("res://assets/beasts/spirit_beast.gd")
 const WAKE:=360.0      # metres outside the circle; beasts appear at 240
 const SLEEP:=520.0
+const STEEP:=.65       # beasts climb slopes of up to 65%
 const CELL:=1300.0     # one possible wilderness zone in each square
 
 ## Natural places by kind: weakest realm, strongest realm, number of beasts.
@@ -71,18 +72,18 @@ class Zone:
 			if spawn(g,eye,80,rng): returning.remove_at(i)
 			else: returning[i]=now+20
 
-	## Puts one beast on safe, level ground, at least `gap` metres from you.
+	## Puts one beast on safe ground that is not too steep, at least `gap` metres from you.
 	func spawn(g,eye:Vector2,gap:float,rng:RandomNumberGenerator) -> bool:
-		var kind:int=species[rng.randi()%species.size()]
+		var animal:int=species[rng.randi()%species.size()]
 		for attempt in 40:
 			var p:=centre+Vector2.from_angle(rng.randf()*TAU)*radius*sqrt(rng.randf())
 			# Deer and wolves keep to their herd.
-			if kind in [0,6] and attempt<10 and not beasts.is_empty() and rng.randf()<.7:
+			if animal in [0,6] and attempt<10 and not beasts.is_empty() and rng.randf()<.7:
 				p=beasts[rng.randi()%beasts.size()].home+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(6,14)
 			if p.distance_to(eye)<gap: continue
 			var y:float=g.height_at(p.x,p.y)
-			if absf(g.height_at(p.x+4,p.y)-y)>1.9 or absf(g.height_at(p.x,p.y+4)-y)>1.9: continue
-			var beast:=Beast.new(kind,Vector3(p.x,y,p.y),rng.randi(),realm_at(p,rng))
+			if absf(g.height_at(p.x+4,p.y)-y)>STEEP*4 or absf(g.height_at(p.x,p.y+4)-y)>STEEP*4: continue
+			var beast:=Beast.new(animal,Vector3(p.x,y,p.y),rng.randi(),realm_at(p,rng))
 			if not beast.safe(g,p): continue
 			beasts.append(beast)
 			return true
@@ -113,7 +114,7 @@ static func build(g) -> Array:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=12371
 	for place in g.place_sites:
-		var province:int=g.Towns.PROVINCES.find_custom(func(row): return row[0]==place[2])
+		var province:int=g.Towns.PROVINCES.find_custom(func(entry): return entry[0]==place[2])
 		var row:Array=NAMED.get(place[0],KINDS[place[1]])
 		zones.append(Zone.new(place[0],Vector2(place[3].x,place[3].z),320,[province]+row.slice(3),row))
 		zones[-1].kind=place[1]
@@ -122,7 +123,7 @@ static func build(g) -> Array:
 	for gate in g.gate_sites:
 		var town:Array=g.Towns.TOWNS[gate[0]]
 		if done.has(gate[0]): continue
-		var province:int=g.Towns.PROVINCES.find_custom(func(row): return row[0]==town[1])
+		var province:int=g.Towns.PROVINCES.find_custom(func(entry): return entry[0]==town[1])
 		var out:=Vector2(town[4],town[5]).direction_to(gate[1])
 		var zone:=Zone.new("Outside "+town[0],gate[1]+out*150,130,[province],[0,2,4 if province in [0,6] else 2])
 		if not zone.roomy(g,rng): continue

@@ -62,15 +62,15 @@ func _ready():
 	add_child(panel)
 	panel.hide()
 	for i in 32:
-		var sign:=Label3D.new()
-		sign.font_size=42
-		sign.pixel_size=.007
-		sign.outline_size=5
-		sign.modulate=Color("ffe19b")
-		sign.double_sided=false
-		sign.hide()
-		get_parent().world.add_child(sign)
-		signs.append(sign)
+		var board:=Label3D.new()
+		board.font_size=42
+		board.pixel_size=.007
+		board.outline_size=5
+		board.modulate=Color("ffe19b")
+		board.double_sided=false
+		board.hide()
+		get_parent().world.add_child(board)
+		signs.append(board)
 
 func nearby(pos:Vector3) -> int:
 	for site in sites:
@@ -80,12 +80,12 @@ func nearby(pos:Vector3) -> int:
 func refresh(pos:Vector3,player:bool):
 	var index:=0
 	for site in sites:
-		var tr:Transform3D=site[1]
-		if tr.origin.distance_squared_to(pos)>95*95: continue
-		var sign:Label3D=signs[index]
-		sign.text=TRADES[site[0]][0]
-		sign.transform=tr.translated_local(Vector3(0,3.83,3.23))
-		sign.show()
+		var pose:Transform3D=site[1]
+		if pose.origin.distance_squared_to(pos)>95*95: continue
+		var board:Label3D=signs[index]
+		board.text=TRADES[site[0]][0]
+		board.transform=pose.translated_local(Vector3(0,3.83,3.23))
+		board.show()
 		index+=1
 		if index==signs.size(): break
 	for i in range(index,signs.size()): signs[i].hide()

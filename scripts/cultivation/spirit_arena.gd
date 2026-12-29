@@ -107,8 +107,8 @@ func _ready():
 		peak.top_radius=1.2
 		peak.height=rng.randf_range(26,67)
 		peak.radial_segments=6
-		var point:=Vector3(0,-18,rng.randf_range(44,110)).rotated(Vector3.UP,i*TAU/48)
-		mesh_node(peak,point,Color("3a426a"))
+		var spot:=Vector3(0,-18,rng.randf_range(44,110)).rotated(Vector3.UP,i*TAU/48)
+		mesh_node(peak,spot,Color("3a426a"))
 	for i in 54:
 		wisps.append(orb(Vector3(rng.randf_range(-18,18),0,rng.randf_range(-14,14)),.035,GOLD if i%2 else JADE))
 

@@ -17,8 +17,13 @@ const WorldCache := preload("res://scripts/world_cache.gd")
 
 const WORLD_W := 24900.0
 const WORLD_H := 18000.0
-const GRID_X := 256
-const GRID_Z := 192
+# Heights and roads are planned on the coarse grid. The ground you see and walk
+# on has FINE times as many squares each way, rounded off between the points.
+const COARSE_X := 256
+const COARSE_Z := 192
+const FINE := 2
+const GRID_X := COARSE_X*FINE
+const GRID_Z := COARSE_Z*FINE
 const TIER_RANK := {"main": 0, "big": 1, "medium": 2, "small": 3}
 const TIER_FOOTPRINT := {"main": 510.0, "big": 390.0, "medium": 270.0, "small": 200.0}
 const TIER_HOUSES := {"main": 400, "big": 200, "medium": 80, "small": 30}
@@ -447,14 +452,16 @@ func _prepare_towns() -> void:
 
 ## Ground height with town flattening (plazas and streets sit level).
 var surface_rows: Array = []
+var ground_x := COARSE_X   # squares in surface_rows; GRID_X once the ground is finished
+var ground_z := COARSE_Z
 var station_height: Array = []
 
 # Interpolate on the same diagonal used by the visible mesh.
 func height_at(x: float, z: float) -> float:
-	var u := clampf((x/WORLD_W+.5)*GRID_X,0,GRID_X)
-	var v := clampf((z/WORLD_H+.5)*GRID_Z,0,GRID_Z)
-	var i := mini(floori(u),GRID_X-1)
-	var j := mini(floori(v),GRID_Z-1)
+	var u := clampf((x/WORLD_W+.5)*ground_x,0,ground_x)
+	var v := clampf((z/WORLD_H+.5)*ground_z,0,ground_z)
+	var i := mini(floori(u),ground_x-1)
+	var j := mini(floori(v),ground_z-1)
 	u -= i
 	v -= j
 	var a:float = surface_rows[j][i]
@@ -464,7 +471,7 @@ func height_at(x: float, z: float) -> float:
 	if u+v <= 1.0: return a+(b-a)*u+(c-a)*v
 	return d+(c-d)*(1-u)+(b-d)*(1-v)
 
-# The playable grid stays unchanged. Extra rows carry the distant skyline
+# Counted in coarse squares. Extra rows carry the distant skyline
 # beyond the camera limits and keep the Eastern Sea inside a mountain basin.
 const MARGIN := 46
 
@@ -576,7 +583,7 @@ func _build_lakes():
 		water.position=Vector3(c.x,y-.05,c.y)
 		world.add_child(water)
 		var site := Vector3(c.x,y+15,c.y-signf(c.y)*920)
-		var facing := Basis(Vector3.UP,PI if c.y<0 else 0)
+		var facing := Basis(Vector3.UP,PI if c.y<0 else 0.0)
 		_add(lake[3],0,2,Transform3D(facing,site))
 		for side in [-1,1]:
 			for row in range(-2,3):
@@ -661,16 +668,16 @@ func _terrain_colour(x: float, z: float, h: float, slope: float) -> Color:
 		col = Color(0.14, 0.32, 0.44)            # river water in the channel
 	return col
 
-const TERRAIN_X := GRID_X+2*MARGIN
-const TERRAIN_Z := GRID_Z+2*MARGIN
+const TERRAIN_X := GRID_X+2*MARGIN*FINE
+const TERRAIN_Z := GRID_Z+2*MARGIN*FINE
 
 # Rows do not depend on each other, so every processor core takes a share.
 func _height_row(gz:int,heights:Array) -> void:
 	var row := PackedFloat64Array()
-	for gx in TERRAIN_X+1:
-		var x := -WORLD_W * 0.5 + (gx-MARGIN) * (WORLD_W / float(GRID_X))
-		var z := -WORLD_H * 0.5 + (gz-MARGIN) * (WORLD_H / float(GRID_Z))
-		if gx<MARGIN or gz<MARGIN or gx>GRID_X+MARGIN or gz>GRID_Z+MARGIN:
+	for gx in COARSE_X+2*MARGIN+1:
+		var x := -WORLD_W * 0.5 + (gx-MARGIN) * (WORLD_W / float(COARSE_X))
+		var z := -WORLD_H * 0.5 + (gz-MARGIN) * (WORLD_H / float(COARSE_Z))
+		if gx<MARGIN or gz<MARGIN or gx>COARSE_X+MARGIN or gz>COARSE_Z+MARGIN:
 			var base := _raw_height(x,z) if maxf(absf(x)-WORLD_W*.5,absf(z)-WORLD_H*.5)<1700 else 0.0
 			row.append(_river_shape(x,z,_lake_terrain(x,z,_frontier(x,z,base))))
 		else:
@@ -684,8 +691,8 @@ func _shade_row(gz:int,heights:Array,rows:Array) -> void:
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
 	for gx in TERRAIN_X+1:
-		var x := -WORLD_W * 0.5 + (gx-MARGIN) * step_x
-		var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
+		var x := -WORLD_W * 0.5 + (gx-FINE*MARGIN) * step_x
+		var z := -WORLD_H * 0.5 + (gz-FINE*MARGIN) * step_z
 		var h: float = heights[gz][gx]
 		var hx: float = heights[gz][mini(gx + 1, TERRAIN_X)] - heights[gz][maxi(gx - 1, 0)]
 		var hz: float = heights[mini(gz + 1, TERRAIN_Z)][gx] - heights[maxi(gz - 1, 0)][gx]
@@ -701,11 +708,11 @@ func _on_all_cores(task:Callable,count:int) -> void:
 # Grade the same vertices that draw the terrain and support the player.
 # Mark every cell beneath the carriageway, including both shoulders.
 func _grade_corridors(heights:Array):
-	var scale_x:=WORLD_W/GRID_X
-	var scale_z:=WORLD_H/GRID_Z
-	var pitch:=GRID_X+1
+	var scale_x:=WORLD_W/COARSE_X
+	var scale_z:=WORLD_H/COARSE_Z
+	var width:=COARSE_X+1
 	var mask:=PackedByteArray()
-	mask.resize(pitch*(GRID_Z+1))
+	mask.resize(width*(COARSE_Z+1))
 	for entry in road_lines:
 		var line:PackedVector2Array=entry[1]
 		for i in line.size()-1:
@@ -716,7 +723,7 @@ func _grade_corridors(heights:Array):
 				var p:=(a.lerp(b,float(j)/count)+Vector2(WORLD_W,WORLD_H)*.5)/Vector2(scale_x,scale_z)
 				for z in range(floori(p.y-.12),floori(p.y+.12)+2):
 					for x in range(floori(p.x-.12),floori(p.x+.12)+2):
-						mask[z*pitch+x]=1
+						mask[z*width+x]=1
 	# Keep each town on a common level when lowering a mountain pass.
 	var pads:=[]
 	var levels:=town_height+station_height
@@ -729,7 +736,7 @@ func _grade_corridors(heights:Array):
 		for j in channel.size():
 			var p:=channel[j if water_levels[i][0]>=water_levels[i][-1] else -1-j]
 			var cell:=Vector2i(((p+Vector2(WORLD_W,WORLD_H)*.5)/Vector2(scale_x,scale_z)).floor())
-			if cell.x>=0 and cell.y>=0 and cell.x<GRID_X and cell.y<GRID_Z and (bed.is_empty() or bed.back()!=cell):
+			if cell.x>=0 and cell.y>=0 and cell.x<COARSE_X and cell.y<COARSE_Z and (bed.is_empty() or bed.back()!=cell):
 				bed.append(cell)
 		beds.append(bed)
 	for index in levels.size():
@@ -744,8 +751,8 @@ func _grade_corridors(heights:Array):
 			r=172
 		var grid:=(c+Vector2(WORLD_W,WORLD_H)*.5)/Vector2(scale_x,scale_z)
 		var pad:Array=[]
-		for z in range(maxi(0,floori(grid.y-r/scale_z)),mini(GRID_Z+1,ceili(grid.y+r/scale_z)+1)):
-			for x in range(maxi(0,floori(grid.x-r/scale_x)),mini(GRID_X+1,ceili(grid.x+r/scale_x)+1)):
+		for z in range(maxi(0,floori(grid.y-r/scale_z)),mini(COARSE_Z+1,ceili(grid.y+r/scale_z)+1)):
+			for x in range(maxi(0,floori(grid.x-r/scale_x)),mini(COARSE_X+1,ceili(grid.x+r/scale_x)+1)):
 				if ((Vector2(x,z)-grid)*Vector2(scale_x,scale_z)).length()<r:
 					pad.append(Vector2i(x,z))
 		pads.append(pad)
@@ -774,13 +781,13 @@ func _grade_corridors(heights:Array):
 				if surface_rows[p.y][p.x]>h+.001:
 					surface_rows[p.y][p.x]=h
 					changed=true
-		for row in range(1,GRID_Z):
-			var z:=row if step%2==0 else GRID_Z-row
+		for row in range(1,COARSE_Z):
+			var z:=row if step%2==0 else COARSE_Z-row
 			var data:PackedFloat64Array=surface_rows[z]
-			for col in range(1,GRID_X):
-				var x:=col if step%2==0 else GRID_X-col
-				var idx:=z*pitch+x
-				var limit:=.105 if mask[idx] else .33
+			for col in range(1,COARSE_X):
+				var x:=col if step%2==0 else COARSE_X-col
+				var idx:=z*width+x
+				var limit:=.105 if mask[idx] else .55
 				var h:=minf(minf(data[x-1],data[x+1])+scale_x*limit,minf(surface_rows[z-1][x],surface_rows[z+1][x])+scale_z*limit)
 				if h<data[x]-.001 and (mask[idx] or step>0 and _near_cut(x,z,heights)):
 					data[x]=h
@@ -789,9 +796,9 @@ func _grade_corridors(heights:Array):
 		if not changed: break
 	station_height=levels.slice(town_height.size())
 	town_height=levels.slice(0,town_height.size())
-	for z in GRID_Z+1:
+	for z in COARSE_Z+1:
 		var row:PackedFloat64Array=heights[z+MARGIN]
-		for x in GRID_X+1: row[x+MARGIN]=surface_rows[z][x]
+		for x in COARSE_X+1: row[x+MARGIN]=surface_rows[z][x]
 		heights[z+MARGIN]=row
 
 func _near_cut(x:int,z:int,heights:Array)->bool:
@@ -799,14 +806,111 @@ func _near_cut(x:int,z:int,heights:Array)->bool:
 		if surface_rows[z+d.y][x+d.x]<heights[z+d.y+MARGIN][x+d.x+MARGIN]-.001: return true
 	return false
 
+## Points that keep their exact shape: roads, river beds, towns and lakes.
+func _held_points() -> Array:
+	var held:=[]
+	for z in COARSE_Z+2*MARGIN+1:
+		var row:=PackedFloat64Array()
+		row.resize(COARSE_X+2*MARGIN+1)
+		held.append(row)
+	var cell:=Vector2(WORLD_W/COARSE_X,WORLD_H/COARSE_Z)
+	var origin:=-Vector2(WORLD_W,WORLD_H)*.5-cell*MARGIN
+	var strips:=channels.map(func(line): return [line,32.0])
+	for entry in road_lines: strips.append([entry[1],10.0])
+	for strip in strips:
+		var line:PackedVector2Array=strip[0]
+		var side:Vector2=Vector2.ONE*strip[1]
+		for i in line.size()-1:
+			var count:=ceili(line[i].distance_to(line[i+1])/20)
+			for j in count+1:
+				var p:=line[i].lerp(line[i+1],float(j)/count)-origin
+				var low:=Vector2i(((p-side)/cell).floor())
+				var high:=Vector2i(((p+side)/cell).floor())+Vector2i.ONE
+				for z in range(maxi(0,low.y),mini(held.size()-1,high.y)+1):
+					for x in range(maxi(0,low.x),mini(COARSE_X+2*MARGIN,high.x)+1): held[z][x]=1.0
+	var sites:=[]
+	for t in Towns.TOWNS: sites.append([Vector2(t[4],t[5]),Vector2.ONE*(TIER_FOOTPRINT[t[2]]*.5+150)])
+	for station in WAYSTATIONS: sites.append([station[0],Vector2.ONE*195])
+	for lake in LAKES: sites.append([lake[0],Vector2(1980,1450)])
+	for site in sites:
+		var low:=Vector2i(((site[0]-site[1]-origin)/cell).floor())
+		var high:=Vector2i(((site[0]+site[1]-origin)/cell).ceil())
+		for z in range(maxi(0,low.y),mini(held.size()-1,high.y)+1):
+			for x in range(maxi(0,low.x),mini(COARSE_X+2*MARGIN,high.x)+1):
+				if ((origin+Vector2(x,z)*cell-site[0])/site[1]).length()<1: held[z][x]=1.0
+	return held
+
+## A road may cut the slope beside it, but not the mountain behind. The cut
+## fades out between CUT_NEAR and CUT_FAR squares away from anything held.
+const CUT_NEAR := 1.5
+const CUT_FAR := 8.0
+
+func _restore_hills(heights:Array,before:Array,held:Array) -> void:
+	var away:=[]
+	for row in held:
+		var squares:=PackedFloat64Array()
+		for h in row: squares.append(0.0 if h>0 else 99.0)
+		away.append(squares)
+	# Distance in squares, swept once from each corner.
+	var last_z:=away.size()-1
+	var last_x:int=away[0].size()-1
+	for z in range(1,last_z+1):
+		for x in range(1,last_x): away[z][x]=minf(away[z][x],minf(minf(away[z][x-1],away[z-1][x])+1,minf(away[z-1][x-1],away[z-1][x+1])+1.4))
+	for z in range(last_z-1,-1,-1):
+		for x in range(last_x-1,0,-1): away[z][x]=minf(away[z][x],minf(minf(away[z][x+1],away[z+1][x])+1,minf(away[z+1][x-1],away[z+1][x+1])+1.4))
+	for z in last_z+1:
+		for x in last_x+1:
+			if heights[z][x]<before[z][x]: heights[z][x]=lerpf(heights[z][x],before[z][x],smoothstep(CUT_NEAR,CUT_FAR,away[z][x]))
+
+## One row of the finished ground: a smooth curve through the coarse points,
+## and the straight triangles between them wherever a point is held.
+func _refine_row(gz:int,coarse:Array,held:Array,fine:Array) -> void:
+	var last_x:=COARSE_X+2*MARGIN
+	var last_z:=COARSE_Z+2*MARGIN
+	var j:=mini(gz/FINE,last_z-1)
+	var v:=float(gz)/FINE-j
+	var r0:PackedFloat64Array=coarse[maxi(j-1,0)]
+	var r1:PackedFloat64Array=coarse[j]
+	var r2:PackedFloat64Array=coarse[j+1]
+	var r3:PackedFloat64Array=coarse[mini(j+2,last_z)]
+	var hold_1:PackedFloat64Array=held[j]
+	var hold_2:PackedFloat64Array=held[j+1]
+	var across:=PackedFloat64Array()
+	for x in last_x+1: across.append(cubic_interpolate(r1[x],r2[x],r0[x],r3[x],v))
+	var row:=PackedFloat64Array()
+	for gx in TERRAIN_X+1:
+		var i:=mini(gx/FINE,last_x-1)
+		var u:=float(gx)/FINE-i
+		var curve:=cubic_interpolate(across[i],across[i+1],across[maxi(i-1,0)],across[mini(i+2,last_x)],u)
+		var a:=r1[i]
+		var b:=r1[i+1]
+		var c:=r2[i]
+		var d:=r2[i+1]
+		var flat:=a+(b-a)*u+(c-a)*v if u+v<=1.0 else d+(c-d)*(1-u)+(b-d)*(1-v)
+		var hold:=lerpf(lerpf(hold_1[i],hold_1[i+1],u),lerpf(hold_2[i],hold_2[i+1],u),v)
+		row.append(lerpf(curve,flat,hold))
+	fine[gz]=row
+
 func _calculate_terrain() -> Array:
 	var heights := []
-	heights.resize(TERRAIN_Z+1)
-	_on_all_cores(_height_row.bind(heights),TERRAIN_Z+1)
-	for gz in range(MARGIN,GRID_Z+MARGIN+1):
-		surface_rows.append(heights[gz].slice(MARGIN,MARGIN+GRID_X+1))
+	heights.resize(COARSE_Z+2*MARGIN+1)
+	_on_all_cores(_height_row.bind(heights),heights.size())
+	for gz in range(MARGIN,COARSE_Z+MARGIN+1):
+		surface_rows.append(heights[gz].slice(MARGIN,MARGIN+COARSE_X+1))
 	road_lines=_plan_roads()
+	var before := heights.map(func(row): return row.duplicate())
 	_grade_corridors(heights)
+	var held := _held_points()
+	_restore_hills(heights,before,held)
+	var fine := []
+	fine.resize(TERRAIN_Z+1)
+	_on_all_cores(_refine_row.bind(heights,held,fine),TERRAIN_Z+1)
+	heights=fine
+	surface_rows.clear()
+	for gz in range(MARGIN*FINE,GRID_Z+MARGIN*FINE+1):
+		surface_rows.append(heights[gz].slice(MARGIN*FINE,MARGIN*FINE+GRID_X+1))
+	ground_x=GRID_X
+	ground_z=GRID_Z
 	var rows := []
 	rows.resize(TERRAIN_Z+1)
 	_on_all_cores(_shade_row.bind(heights,rows),TERRAIN_Z+1)
@@ -842,6 +946,8 @@ func _build_terrain() -> void:
 		saved_world={"mesh":_calculate_terrain(),"rows":surface_rows,"towns":town_height,"stations":station_height,"levels":water_levels}
 	else:
 		surface_rows=saved_world.rows
+		ground_x=GRID_X
+		ground_z=GRID_Z
 	var arrays:Array = saved_world.mesh
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -968,7 +1074,7 @@ func _route(pair:Array) -> PackedVector2Array:
 	if columns<2: return straight
 	var stride:float = start.distance_to(goal)/columns
 	var target := Vector2i(columns,0)
-	var walls := _obstacles(a,b,start,goal)
+	var walls := _obstacles(a,b)
 	var best := {Vector2i.ZERO:0.0}
 	var came := {}
 	var closed := {}
@@ -1025,7 +1131,7 @@ func _line_grade(line:PackedVector2Array) -> float:
 	for i in line.size()-1: steepest=maxf(steepest,road_grade(line[i],line[i+1]))
 	return steepest
 
-func _obstacles(a:Vector2,b:Vector2,start:Vector2,goal:Vector2) -> Array:
+func _obstacles(a:Vector2,b:Vector2) -> Array:
 	var centre := (a+b)*.5
 	var reach := a.distance_to(b)*.8+900
 	var circles := []
@@ -1173,6 +1279,23 @@ func _plan_roads() -> Array:
 	return lines
 
 # A shared cross section at each bend keeps both banks continuous.
+const RAPIDS := .10   # a drop of 10 m in 100 m gives the fastest water
+const RAPIDS_SPEED := 4.5
+
+## How fast the water runs at each point: 1 on level ground, more downhill.
+func _water_speeds(line:PackedVector2Array,flow:float) -> PackedFloat32Array:
+	var speeds:=PackedFloat32Array()
+	for j in line.size():
+		var a:=line[maxi(0,j-2)]
+		var b:=line[mini(line.size()-1,j+2)]
+		var drop:=(height_at(a.x,a.y)-height_at(b.x,b.y))*flow/maxf(1,a.distance_to(b))
+		speeds.append(lerpf(1,RAPIDS_SPEED,clampf(drop/RAPIDS,0,1)))
+	# Water speeds up and calms down over some distance.
+	for step in 2:
+		var before:=speeds.duplicate()
+		for j in range(1,speeds.size()-1): speeds[j]=(before[j-1]+before[j]*2+before[j+1])*.25
+	return speeds
+
 func _water_strip(st:SurfaceTool,index:int):
 	var line:PackedVector2Array=channels[index]
 	var levels:PackedFloat32Array=water_levels[index]
@@ -1181,13 +1304,17 @@ func _water_strip(st:SurfaceTool,index:int):
 	var origin:=Vector2(-WORLD_W,-WORLD_H)*.5
 	var sections:=[]
 	var length:=0.0
+	var speeds:=_water_speeds(line,flow)
+	var drift:=0.0   # how long the water has been under way, so fast parts stretch
 	for j in line.size():
 		var p:=line[j]
-		if j>0: length+=p.distance_to(line[j-1])
+		if j>0:
+			length+=p.distance_to(line[j-1])
+			drift+=p.distance_to(line[j-1])*2/(speeds[j]+speeds[j-1])
 		var dir:=line[maxi(0,j-1)].direction_to(line[mini(j+1,line.size()-1)])
 		var half_width:float=(23.0 if index<8 else 13.0)+1.55*sin(length*.022+index)+.65*sin(length*.053)
 		var side:=dir.orthogonal()*(half_width+1.8)
-		sections.append([p,dir,side,length*flow,half_width])
+		sections.append([p,dir,side,drift*flow,half_width,speeds[j]])
 	for j in sections.size()-1:
 		var a:Array=sections[j]
 		var b:Array=sections[j+1]
@@ -1212,7 +1339,7 @@ func _water_strip(st:SurfaceTool,index:int):
 								var normal:Vector2=a[1].lerp(b[1],t).normalized().orthogonal()
 								st.set_normal(Vector3.UP)
 								st.set_uv(Vector2(lerpf(a[3],b[3],t),(p-center).dot(normal)))
-								st.set_uv2(Vector2(lerpf(a[4],b[4],t),0))
+								st.set_uv2(Vector2(lerpf(a[4],b[4],t),lerpf(a[5],b[5],t)))
 								st.add_vertex(Vector3(p.x,height_at(p.x,p.y)+.025+index*.00045,p.y))
 
 func _build_roads_and_bridges():
@@ -1339,14 +1466,14 @@ func walk_height(x:float,z:float) -> float:
 				lift=maxf(lift,PLAZA_LIFT*(1.0-smoothstep(21,23,maxf(v.x,v.y))))
 	y+=lift
 	for ti in ports:
-		var tr:Transform3D=ports[ti]
-		if absf(x-tr.origin.x)>18 or absf(z-tr.origin.z)>18: continue
-		var local:=tr.affine_inverse()*Vector3(x,y,z)
+		var pose:Transform3D=ports[ti]
+		if absf(x-pose.origin.x)>18 or absf(z-pose.origin.z)>18: continue
+		var local:=pose.affine_inverse()*Vector3(x,y,z)
 		var half:=10 if Towns.TOWNS[ti][2] in ["main","big"] else 7
 		if absf(local.x)<=half and local.z>=-2 and local.z<=10:
-			y=maxf(y,tr.origin.y+.48)
+			y=maxf(y,pose.origin.y+.48)
 		elif absf(local.x)<=2 and local.z>=-3 and local.z< -2:
-			y=maxf(y,tr.origin.y+.21)
+			y=maxf(y,pose.origin.y+.21)
 	for bridge in bridge_sites:
 		var d:Vector2 = p-bridge[0]
 		var along := d.dot(bridge[1])
@@ -1385,11 +1512,11 @@ const SOLID_CELL := 16.0
 var solids := {}   # Vector2i cell -> Array of [centre, x axis, half size, top]
 
 ## Registers a mesh-space box as a solid footprint on the ground plane.
-func _solid(tr:Transform3D, box:AABB):
-	var centre := tr*box.get_center()
-	var x := Vector2(tr.basis.x.x,tr.basis.x.z)
-	var z := Vector2(tr.basis.z.x,tr.basis.z.z)
-	_block(Vector2(centre.x,centre.z),x.normalized(),Vector2(box.size.x*x.length(),box.size.z*z.length())*.5,(tr*box).end.y)
+func _solid(pose:Transform3D, box:AABB):
+	var centre := pose*box.get_center()
+	var x := Vector2(pose.basis.x.x,pose.basis.x.z)
+	var z := Vector2(pose.basis.z.x,pose.basis.z.z)
+	_block(Vector2(centre.x,centre.z),x.normalized(),Vector2(box.size.x*x.length(),box.size.z*z.length())*.5,(pose*box).end.y)
 
 func _block(centre:Vector2, axis:Vector2, half:Vector2, top := INF):
 	if top==INF: top=height_at(centre.x,centre.y)+5
@@ -1471,10 +1598,10 @@ var lots := {}
 var house_counts := []
 var model_cache := {}
 
-func _add(kind:String,region:int,rank:int,tr:Transform3D):
+func _add(kind:String,region:int,rank:int,pose:Transform3D):
 	var key := "%s_%d_%d" % [kind,region,rank]
 	if not batches.has(key): batches[key]=[]
-	batches[key].append(tr)
+	batches[key].append(pose)
 
 func _flush():
 	var factory := Architecture.new()
@@ -1486,12 +1613,12 @@ func _flush():
 			mat.albedo_texture = preload("res://assets/walls/dark_wood.png") if kind in ["rail","deck"] else preload("res://assets/ground/stone.png")
 			_multimesh(BoxMesh.new(),mat,batches[key],[])
 			if kind=="rail":
-				for tr in batches[key]: _solid(tr,AABB(Vector3.ONE*-.5,Vector3.ONE))
+				for pose in batches[key]: _solid(pose,AABB(Vector3.ONE*-.5,Vector3.ONE))
 		else:
 			var mesh := factory.build(kind,int(parts[1]),int(parts[2]))
 			model_cache[key]=mesh
 			for box in factory.bounds:
-				for tr in batches[key]: _solid(tr,box)
+				for pose in batches[key]: _solid(pose,box)
 			if kind=="lamp":
 				var card:=QuadMesh.new()
 				card.size=Vector2(1.96,3.36)
@@ -1511,10 +1638,10 @@ func _flush():
 			if kind=="shop": far_mesh=factory.build("farhouse",0,0)
 			# One distance decision per settlement, not per house or entire continent.
 			var groups := {}
-			for tr in batches[key]:
-				var cell := Vector2i(floori(tr.origin.x/800),floori(tr.origin.z/800))
+			for pose in batches[key]:
+				var cell := Vector2i(floori(pose.origin.x/800),floori(pose.origin.z/800))
 				if not groups.has(cell): groups[cell]=[]
-				groups[cell].append(tr)
+				groups[cell].append(pose)
 			for chunk in groups.values():
 				_multimesh(mesh,null,chunk,[],1250.0)
 				if far_mesh: _multimesh(far_mesh,null,chunk,[],0.0,1250.0)
@@ -1551,15 +1678,14 @@ func _find_port(ti:int,c:Vector2,radius:float):
 					if road_distance(dock)<19 or _river_distance(bank.x,bank.y)<width-1: continue
 					var score:=bank.distance_to(c)+absf(f-.5)*8
 					if score>=best: continue
-					var tr:=Transform3D(Basis(Vector3.UP,atan2(inward.x,inward.y)),Vector3(bank.x,height_at(bank.x,bank.y),bank.y))
-					ports[ti]=tr
+					ports[ti]=Transform3D(Basis(Vector3.UP,atan2(inward.x,inward.y)),Vector3(bank.x,height_at(bank.x,bank.y),bank.y))
 					best=score
 	if not ports.has(ti): return
-	var tr:Transform3D=ports[ti]
-	_add("port",0,1 if large else 0,tr)
+	var pose:Transform3D=ports[ti]
+	_add("port",0,1 if large else 0,pose)
 	var label:=Label3D.new()
 	label.text=Towns.TOWNS[ti][0]+(" Wharf" if large else " Landing")
-	label.position=tr*Vector3(0,8,4)
+	label.position=pose*Vector3(0,8,4)
 	label.fixed_size=true
 	label.pixel_size=.00085
 	label.font_size=42
@@ -1571,8 +1697,8 @@ func _find_port(ti:int,c:Vector2,radius:float):
 
 func _by_port(ti:int,p:Vector2) -> bool:
 	if not ports.has(ti): return false
-	var tr:Transform3D=ports[ti]
-	var local:=tr.affine_inverse()*Vector3(p.x,0,p.y)
+	var pose:Transform3D=ports[ti]
+	var local:=pose.affine_inverse()*Vector3(p.x,0,p.y)
 	return absf(local.x)<16 and local.z> -9 and local.z<20
 
 func _build_towns():

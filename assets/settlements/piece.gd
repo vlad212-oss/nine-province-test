@@ -57,11 +57,12 @@ func _ready():
 			body.add_child(shape)
 
 func solid(center: Vector3, size: Vector3):
-	var tr := Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
-	bounds.append(tr * AABB(center-size*0.5,size))
+	var pose := Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
+	bounds.append(pose * AABB(center-size*0.5,size))
 
 func face(a:Vector3,b:Vector3,c:Vector3,d:Vector3,tint:Color,tex:Texture2D=null,lit:=false):
-	var key = tex if tex else lit
+	var key:Variant = lit
+	if tex: key = tex
 	if not batches.has(key):
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
