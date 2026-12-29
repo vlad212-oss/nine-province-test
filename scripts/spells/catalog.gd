@@ -179,6 +179,27 @@ const EFFECTS = {
 	"clean":"Sweep away all incoming projectiles."
 }
 
+const REALMS=preload("res://scripts/cultivation/trials.gd").REALMS
+## Realm of the first and last spell of each school. The rest lie in between.
+const REALM_SPAN=[[0,5],[1,6],[1,6],[1,6],[1,6],[1,6],[1,6],[1,6],[1,6],[1,6],[2,6],[1,6],[5,7],[0,2]]
+## Spells that do not follow the span: id -> realm.
+const REALM_OF={1:0,2:0,3:0}
+var path=null   # your cultivation; without one, nothing is locked
+
+static func realm_of(id:int) -> int:
+	if REALM_OF.has(id): return REALM_OF[id]
+	var school:int=DATA[id][1]
+	var span:Array=REALM_SPAN[school]
+	var part:float=float(id-SCHOOLS[school][1])/(SCHOOLS[school][2]-SCHOOLS[school][1])
+	return roundi(lerpf(span[0],span[1],part))
+
+static func realm_name(id:int) -> String:
+	return REALMS[realm_of(id)]
+
+## Whether your realm is high enough to learn and cast a spell.
+func allowed(id:int) -> bool:
+	return path==null or path.realm>=realm_of(id)
+
 var known:Dictionary={1:true,2:true,3:true}
 const SLOTS:=9
 var slots:Array=[1,2,3,0,0,0,0,0,0]   # quick keys, 0 is empty
@@ -211,7 +232,7 @@ func save() -> bool:
 
 # Teachers, books and realm changes can all call this without the debug UI.
 func learn(id:int) -> bool:
-	if id<=0 or id>=DATA.size(): return false
+	if id<=0 or id>=DATA.size() or not allowed(id): return false
 	known[id]=true
 	return save()
 

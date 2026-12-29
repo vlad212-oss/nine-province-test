@@ -16,8 +16,11 @@ func run():
 	g.spellbook.book.file="user://travel_test_book.cfg"
 	if FileAccess.file_exists(g.spellbook.book.file):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(g.spellbook.book.file))
+	g.cultivation.save_path="user://travel_test_path.cfg"
+	preload("res://scripts/safe_save.gd").erase(g.cultivation.save_path)
 	root.add_child(g)
 	await process_frame
+	g.cultivation.realm=1   # high enough to learn the first sword spell
 	press(KEY_TAB)
 	await process_frame
 	var origin:Vector3=g.player_pos

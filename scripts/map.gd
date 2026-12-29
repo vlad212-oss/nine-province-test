@@ -135,6 +135,8 @@ func _ready() -> void:
 	bag_view.market=market
 	overlay.add_child(bag_view)
 	cultivation.spellbook=spellbook
+	cultivation.world=self
+	spellbook.book.path=cultivation
 	cultivation.cast_menu=cast_menu
 	magic.setup(self,spellbook.book)
 	_update_camera(0.0)

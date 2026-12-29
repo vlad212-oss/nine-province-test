@@ -29,7 +29,7 @@ static func quick_bar(ui,book,caster,y:float):
 			ui.draw_rect(Rect2(box.position,Vector2(box.size.x,box.size.y*left)),Color("4a2230aa"))
 		ui.draw_rect(box,GOLD if ready else Color("5d7376"),false,2 if ready else 1)
 		text(ui,str(i+1),box.position+Vector2(6,23),14,14,GOLD if ready else DIM)
-		if id>0: label(ui,Book.DATA[id][0],box.position+Vector2(20,0),92,PALE if ready else DIM)
+		if id>0: label(ui,Book.DATA[id][0],box.position+Vector2(20,0),92,Color("8a5a50") if not book.allowed(id) else (PALE if ready else DIM))
 
 ## A name in a quick key box: one line, or two smaller ones if it is long.
 static func label(ui,s:String,p:Vector2,width:float,col:Color):
