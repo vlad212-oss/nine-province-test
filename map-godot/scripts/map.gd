@@ -18,7 +18,7 @@ const WORLD_H := 18000.0
 const GRID_X := 256
 const GRID_Z := 192
 const TIER_RANK := {"main": 0, "big": 1, "medium": 2, "small": 3}
-const TIER_FOOTPRINT := {"main": 480.0, "big": 360.0, "medium": 230.0, "small": 145.0}
+const TIER_FOOTPRINT := {"main": 510.0, "big": 390.0, "medium": 270.0, "small": 200.0}
 const TIER_HOUSES := {"main": 400, "big": 200, "medium": 80, "small": 30}
 const TIER_LABEL_RANGE := {"main": 16000.0, "big": 12000.0, "medium": 6500.0, "small": 3200.0}
 
@@ -74,7 +74,9 @@ var time := 0.0
 # Camera / player state
 var player_mode := false
 var cam_pos := Vector3(3300, 2600, 7600)   # high over Black Crane Port
-var player_pos := Vector3(211, 60, 3141)   # south of Greenstream
+var player_pos := Vector3.ZERO
+var first_entry := true
+var entry_yaw := 0.0
 var player_vel_y := 0.0
 var on_ground := true
 var yaw := 0.0
@@ -559,56 +561,71 @@ func _build_sea() -> void:
 
 # -------------------------------------------------------- roads/bridges ---
 
+var exits:Array=[]
+var gate_sites:Array=[]
+const MIN_JUNCTION := PI/6.0
+
+func _clear_angle(index:int,dir:Vector2) -> bool:
+	for other in exits[index]:
+		if absf(dir.angle_to(other))<MIN_JUNCTION: return false
+	return true
+
 func _road_pairs() -> Array:
-	# Each town roads to its nearest larger-or-equal town (as on the
-	# province maps), plus highways between province main towns.
-	var pairs: Array = []
-	var seen := {}
-	for i in Towns.TOWNS.size():
-		var t: Array = Towns.TOWNS[i]
-		if t[2] == "main":
-			continue
-		var best := -1
-		var best_d := 1e18
-		for j in Towns.TOWNS.size():
-			if j == i:
-				continue
-			var o: Array = Towns.TOWNS[j]
-			if int(TIER_RANK[o[2]]) >= int(TIER_RANK[t[2]]):
-				continue
-			var d := Vector2(float(t[4]), float(t[5])).distance_squared_to(Vector2(float(o[4]), float(o[5])))
-			if d < best_d:
-				best_d = d
-				best = j
-		var key := "%d_%d" % [mini(i, best), maxi(i, best)]
-		if not seen.has(key):
-			seen[key] = true
-			pairs.append([i, best])
-	var mains: Array = []
-	for i in Towns.TOWNS.size():
-		if Towns.TOWNS[i][2] == "main":
-			mains.append(i)
-	for a in mains:
-		var sorted := mains.duplicate()
-		sorted.sort_custom(func(p: int, q: int) -> bool:
-			var ta: Array = Towns.TOWNS[a]
-			var tp: Array = Towns.TOWNS[p]
-			var tq: Array = Towns.TOWNS[q]
-			return Vector2(float(ta[4]), float(ta[5])).distance_squared_to(Vector2(float(tp[4]), float(tp[5]))) \
-				< Vector2(float(ta[4]), float(ta[5])).distance_squared_to(Vector2(float(tq[4]), float(tq[5]))))
-		for k in range(1, mini(4, sorted.size())):
-			var b: int = sorted[k]
-			var key := "%d_%d" % [mini(a, b), maxi(a, b)]
-			if not seen.has(key):
-				seen[key] = true
-				pairs.append([a, b])
+	# Build a connected backbone first, then add non-crossing local loops.
+	var points:=PackedVector2Array()
+	var radii:=PackedFloat32Array()
+	var components:=[]
+	var candidates:=[]
+	var pairs:=[]
+	for t in Towns.TOWNS:
+		var i:=points.size()
+		points.append(Vector2(t[4],t[5]))
+		radii.append(TIER_FOOTPRINT[t[2]]*.5)
+		components.append(i)
+		exits.append([])
+		for j in i:
+			candidates.append([points[i].distance_to(points[j]),i,j])
+	candidates.sort()
+	for loops in [false,true]:
+		for item in candidates:
+			if pairs.size()>=235 or (loops and item[0]>2200): break
+			var i:int=item[1]
+			var j:int=item[2]
+			if not loops and components[i]==components[j]: continue
+			var a:=points[i]
+			var b:=points[j]
+			var dir:=a.direction_to(b)
+			if not _clear_angle(i,dir) or not _clear_angle(j,-dir): continue
+			var gate_a:=a+dir*radii[i]
+			var gate_b:=b-dir*radii[j]
+			if _river_distance(gate_a.x,gate_a.y)<35 or _river_distance(gate_b.x,gate_b.y)<35: continue
+			var valid:=true
+			for k in points.size():
+				if k==i or k==j: continue
+				if points[k].distance_to(Geometry2D.get_closest_point_to_segment(points[k],a,b))<radii[k]+18:
+					valid=false
+					break
+			if not valid: continue
+			for edge in pairs:
+				if i in edge or j in edge: continue
+				if Geometry2D.segment_intersects_segment(a,b,points[edge[0]],points[edge[1]])!=null:
+					valid=false
+					break
+			if not valid: continue
+			pairs.append([i,j])
+			exits[i].append(dir)
+			exits[j].append(-dir)
+			var old:int=components[j]
+			for k in components.size():
+				if components[k]==old: components[k]=components[i]
+			if not loops and pairs.size()==points.size()-1: break
 	return pairs
 
 var roads: Array = []
 var bridge_sites: Array = []
 var road_cells := {}
 var town_links := []
-var local_paths := []
+
 
 func road_distance(p:Vector2) -> float:
 	var best := INF
@@ -685,12 +702,7 @@ func _build_roads_and_bridges():
 					_bridge(hit,(b-a).normalized())
 	for t in Towns.TOWNS:
 		var center := Vector2(t[4],t[5])
-		var radius := float(TIER_FOOTPRINT[t[2]])*.50
 		_ribbon(squares,center-Vector2(22,0),center+Vector2(22,0),44,.19)
-		for axis in [Vector2.RIGHT,Vector2.DOWN]:
-			var span:Vector2 = axis*(radius+20)
-			_ribbon(path,center-span,center+span,5.0,.16)
-			local_paths.append([center-span,center+span])
 	for tool in [path,river,squares]:
 		var mi := MeshInstance3D.new()
 		mi.mesh=tool.commit()
@@ -738,8 +750,6 @@ func walk_height(x:float,z:float) -> float:
 				var t:Array = Towns.TOWNS[i]
 				var v := (p-Vector2(t[4],t[5])).abs()
 				if maxf(v.x,v.y)<22: lift=.19
-				elif minf(v.x,v.y)<2.5 and maxf(v.x,v.y)<TIER_FOOTPRINT[t[2]]*.5+20:
-					lift=maxf(lift,.16)
 	y+=lift
 	for bridge in bridge_sites:
 		var d:Vector2 = p-bridge[0]
@@ -796,7 +806,7 @@ func _flush():
 		else:
 			var mesh := factory.build(kind,int(parts[1]),int(parts[2]))
 			model_cache[key]=mesh
-			if kind not in ["house","inn","rampart","tower","gate","lamp","stall"]:
+			if kind not in ["house","inn","rampart","tower","lamp","stall"]:
 				_multimesh(mesh,null,batches[key],[])
 				continue
 			var far_mesh := factory.build("far"+kind,int(parts[1]),int(parts[2])) if kind in ["house","inn","rampart","tower"] else null
@@ -828,17 +838,22 @@ func _build_towns():
 		var region := Regions.FOLDERS.find(String(t[1]).to_lower())
 		var rank:int = [2,2,1,0][TIER_RANK[t[2]]]
 		var radius := float(TIER_FOOTPRINT[t[2]])*.50
+		if t[0]=="Greenstream":
+			var approach:Vector2=exits[ti][0]
+			var spawn:=centre+approach*(radius+23)
+			player_pos=Vector3(spawn.x,0,spawn.y)
+			entry_yaw=atan2(approach.x,approach.y)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(String(t[0]))
 		var reserved := []
 		var count := 0
 		for attempt in int(TIER_HOUSES[t[2]])*24:
 			if count>=TIER_HOUSES[t[2]]: break
-			var cells := floori(radius/12.0)
-			var offset := Vector2(rng.randi_range(-cells,cells),rng.randi_range(-cells,cells))*12
-			if offset.length()>radius-8 or offset.length()<32 or absf(offset.x)<6 or absf(offset.y)<6: continue
+			var cells := floori(radius/16.0)
+			var offset := Vector2(rng.randi_range(-cells,cells),rng.randi_range(-cells,cells))*16
+			if offset.length()>radius-10 or offset.length()<34: continue
 			var p := centre+offset
-			if road_distance(p)<9.8 or _river_distance(p.x,p.y)<29 or not free_lot(p,11.8): continue
+			if road_distance(p)<11 or _river_distance(p.x,p.y)<29 or not free_lot(p,15.9): continue
 			var y := height_at(p.x,p.y)
 			var angle := atan2(-offset.x,-offset.y)
 			var basis := Basis(Vector3.UP,snappedf(angle,PI/2))*Basis.from_scale(Vector3.ONE*rng.randf_range(.89,1.08))
@@ -861,22 +876,32 @@ func _build_towns():
 			_add("pagoda",0,0,Transform3D(Basis.IDENTITY,loc))
 		else:
 			_add("tower",region if rank==0 else 0,rank,Transform3D(Basis.IDENTITY,loc))
-		# Keep every road and water crossing open through the perimeter.
-		var n := 4*roundi(TAU*radius/48.0)
-		for j in n:
-			var dir := Vector2.from_angle(j*TAU/n)
-			var p := centre+dir*radius
-			var basis := Basis(Vector3.UP,atan2(dir.x,dir.y))
-			var spot := Vector3(p.x,height_at(p.x,p.y),p.y)
-			if _river_distance(p.x,p.y)<30: continue
-			if j % (n >> 2) == 0:
-				if road_distance(p)>10:
-					_add("gate",region if rank==0 else 0,rank,Transform3D(basis.scaled_local(Vector3(2.0,1,1)),spot))
-				continue
-			if road_distance(p)<11: continue
-			if (j+2)%(n >> 2)==0:
-				_add("tower",region if rank==0 else 0,rank,Transform3D(basis,spot))
-			_add("rampart",region if rank==0 else 0,rank,Transform3D(basis.scaled_local(Vector3((TAU*radius/n+.12)/12,1,1)),spot))
+		# Each gate is centred on its radial road. Fit wall chords between jambs.
+		var angles:=[]
+		for dir in exits[ti]:
+			var p:Vector2=centre+dir*radius
+			var spot:=Vector3(p.x,height_at(p.x,p.y),p.y)
+			var basis:=Basis(Vector3.UP,atan2(dir.x,dir.y))
+			_add("gate",region if rank==0 else 0,rank,Transform3D(basis.scaled_local(Vector3(2.4,1.25,1.25)),spot))
+			gate_sites.append([ti,p])
+			angles.append(dir.angle())
+		angles.sort()
+		for k in angles.size():
+			var start:float=angles[k]+7.1/radius
+			var finish:float=angles[(k+1)%angles.size()]-7.1/radius
+			if k==angles.size()-1: finish+=TAU
+			var n:=ceili((finish-start)*radius/12)
+			var step:float=(finish-start)/n
+			for j in n:
+				var dir:=Vector2.from_angle(start+(j+.5)*step)
+				var p:=centre+dir*radius*cos(step*.5)
+				if _river_distance(p.x,p.y)<29: continue
+				var basis:=Basis(Vector3.UP,atan2(dir.x,dir.y))
+				var spot:=Vector3(p.x,height_at(p.x,p.y),p.y)
+				if j%8==4 and j<n-1:
+					_add("tower",region if rank==0 else 0,rank,Transform3D(basis,spot))
+				var length:=2*radius*sin(step*.5)+.22
+				_add("rampart",region if rank==0 else 0,rank,Transform3D(basis.scaled_local(Vector3(length/12,1,1)),spot))
 		for side in [-1,1]:
 			for row in [-1,1]:
 				var stall_pos := centre+Vector2(side*17,row*8)
@@ -1111,6 +1136,9 @@ func _toggle_mode() -> void:
 		# otherwise return to the last player spot (Greenstream first time).
 		if cam_pos.y - height_at(cam_pos.x, cam_pos.z) < 900.0:
 			player_pos = Vector3(cam_pos.x, height_at(cam_pos.x, cam_pos.z) + 2.0, cam_pos.z)
+		elif first_entry:
+			yaw=entry_yaw
+		first_entry=false
 		player_pos.y = walk_height(player_pos.x,player_pos.z)
 		pitch = -0.08
 		player_vel_y = 0.0

@@ -19,7 +19,18 @@ func build(kind:String, region:int, rank:int) -> ArrayMesh:
 			part = 5
 			lamp()
 		"rampart": rampart()
-		"gate": gate()
+		"gate":
+			gate()
+			# Lanterns hang on the outside of the piers, clear of the carriageway.
+			var h:float=[3.45,4.35,6.1][tier]
+			var z:=1.0+tier*.35
+			for side in [-1,1]:
+				var anchor:=Vector3(side*2.52,h-.86,z)
+				box(anchor+Vector3(0,.64,-.22),Vector3(.09,.1,.65),BEAM)
+				box(anchor+Vector3(0,.45,0),Vector3(.035,.38,.04),DARK)
+				drum(anchor-Vector3.UP*.27,.17,.17,.54,Color("ff572e"),8,true)
+				for dy in [-.27,.27]:
+					box(anchor+Vector3.UP*dy,Vector3(.3,.06,.32),GOLD)
 	var result := ArrayMesh.new()
 	for st in batches.values():
 		st.generate_normals()

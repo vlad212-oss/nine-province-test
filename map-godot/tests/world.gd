@@ -21,7 +21,36 @@ func run():
 			failed=true
 			print(t[0]," ",g.house_counts[i],"/",g.TIER_HOUSES[t[2]])
 	print("Connected ", reached.size()," houses ",total," trees ",g.tree_count," bridges ",g.bridge_sites.size()," lamps ",g.lantern_points.size()," links ",g.town_links.size())
+	var tightest:=180.0
+	var spacing:=INF
+	for i in g.exits.size():
+		var dirs:Array=g.exits[i]
+		if dirs.is_empty(): failed=true
+		for j in dirs.size():
+			for k in j:
+				tightest=minf(tightest,absf(rad_to_deg(dirs[j].angle_to(dirs[k]))))
+		if g.Towns.TOWNS[i][0] in ["Greenstream","Scribe's Rest","Siltgate","Ferry Steps"]:
+			print(g.Towns.TOWNS[i][0]," ",dirs)
+	for cell in g.lots:
+		for p in g.lots[cell]:
+			if g.road_distance(p)<11: failed=true
+			for dx in range(-1,2):
+				for dz in range(-1,2):
+					for q in g.lots.get(cell+Vector2i(dx,dz),[]):
+						if p!=q: spacing=minf(spacing,p.distance_to(q))
+	for gate in g.gate_sites:
+		var p:Vector2=gate[1]
+		if g.road_distance(p)>.01 or g._river_distance(p.x,p.y)<35: failed=true
+	for i in g.roads.size():
+		var a:Array=g.roads[i]
+		for j in i:
+			var b:Array=g.roads[j]
+			if a[0] in b or a[1] in b: continue
+			if Geometry2D.segment_intersects_segment(a[0],a[1],b[0],b[1])!=null: failed=true
+	print("Min angle ",tightest," spacing ",spacing," gates ",g.gate_sites.size())
+	if tightest<30 or spacing<15.99 or g.gate_sites.size()!=2*g.town_links.size(): failed=true
 	g._toggle_mode()
+	if g.road_distance(Vector2(g.player_pos.x,g.player_pos.z))>.01: failed=true
 	print("player ",g.player_pos," nearest ",g._nearest_town(g.player_pos))
 	if reached.size()!=180 or total!=12960 or g.bridge_sites.is_empty() or g.tree_count==0 or g.lantern_points.is_empty():
 		failed=true
@@ -38,6 +67,7 @@ func run():
 		if length<original*1.07: failed=true
 	for station in g.WAYSTATIONS:
 		var site:Vector2=station[0]
+		if g.road_distance(site)<50: failed=true
 		var y=g.height_at(site.x,site.y)
 		if g._river_distance(site.x,site.y)<80:
 			print("Channel too close to ",station[1])
