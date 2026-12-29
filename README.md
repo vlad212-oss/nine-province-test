@@ -68,3 +68,5 @@ from this directory to check the generated world.
 ## Spirit beasts
 
 Nine regional species roam the wilderness near towns. Deer and foxes flee when hit. Other beasts can fight back, but their attacks leave you at least 1 HP.
+
+The 2.5D actors use nearest-filtered sprites. Each beast PNG in `assets/sprites/` has eight view rows and sixteen 128×88 frames per row. Columns 1–2 show idle breathing, 3–8 walking, 9–12 attacks and 13–16 falling. The feet sit 75 pixels below the top of each frame. Run `godot --headless -s tests/sprites.gd` to check direction selection and combat poses.

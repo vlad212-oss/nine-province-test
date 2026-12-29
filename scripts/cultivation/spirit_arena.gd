@@ -33,13 +33,16 @@ func box(pos:Vector3,extent:Vector3,tint:Color,glow:=false) -> MeshInstance3D:
 	mesh.size=extent
 	return mesh_node(mesh,pos,tint,glow)
 
-func orb(pos:Vector3,r:float,tint:Color) -> MeshInstance3D:
-	var m:=SphereMesh.new()
-	m.radius=r
-	m.height=2*r
-	m.radial_segments=12
-	m.rings=6
-	return mesh_node(m,pos,tint,true)
+func orb(pos:Vector3,r:float,tint:Color) -> Sprite3D:
+	var light:=Sprite3D.new()
+	light.texture=preload("res://assets/sprites/light.svg")
+	light.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	light.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	light.modulate=tint
+	light.pixel_size=r/11
+	light.position=pos
+	add_child(light)
+	return light
 
 func _ready():
 	add_child(camera)

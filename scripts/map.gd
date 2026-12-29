@@ -1402,6 +1402,18 @@ func _flush():
 			model_cache[key]=mesh
 			for box in factory.bounds:
 				for tr in batches[key]: _solid(tr,box)
+			if kind=="lamp":
+				var card:=QuadMesh.new()
+				card.size=Vector2(1.96,3.36)
+				card.center_offset.y=1.68
+				var paper:=StandardMaterial3D.new()
+				paper.albedo_texture=preload("res://assets/sprites/lantern.svg")
+				paper.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+				paper.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				paper.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				paper.billboard_mode=BaseMaterial3D.BILLBOARD_FIXED_Y
+				_multimesh(card,paper,batches[key],[],1250)
+				continue
 			if kind not in ["shop","house","inn","rampart","tower","lamp","stall"]:
 				_multimesh(mesh,null,batches[key],[])
 				continue

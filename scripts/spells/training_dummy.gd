@@ -19,53 +19,42 @@ var poison:=0.0
 var next_tick:=0.0
 var number:=""
 var number_time:=0.0
-var skin:Array[StandardMaterial3D]=[]
+var sprite:Sprite3D
 
 func centre() -> Vector3:
 	return spot+Vector3.UP*HALF_HEIGHT
 
 func show_in(parent:Node3D):
+	mount(parent,preload("res://assets/sprites/straw.png"),1,1)
+	sprite.billboard=BaseMaterial3D.BILLBOARD_DISABLED
+	pose()
+
+func mount(parent:Node3D,texture:Texture2D,cols:int,rows:int):
 	node=Node3D.new()
-	node.position=spot
-	node.rotation.y=facing
 	parent.add_child(node)
-	var straw:=Color("d8b265")
-	var wood:=Color("7a4a30")
-	_part(_drum(.09,.09,2.1),Vector3(0,1.05,0),wood)
-	_part(_drum(.31,.26,.85),Vector3(0,1.15,0),straw)
-	_part(_drum(.19,.21,.38),Vector3(0,1.82,0),straw)
-	var arms:=_part(_drum(.075,.075,1.5),Vector3(0,1.42,0),wood)
-	arms.rotation.z=PI/2
-	for y in [.84,1.44]: _part(_drum(.33,.33,.07),Vector3(0,y,0),Color("9b3b2c"))
-	var target:=_part(_drum(.17,.17,.04),Vector3(0,1.15,.3),Color("c8402f"))
-	target.rotation.x=PI/2
+	node.position=spot
+	sprite=Sprite3D.new()
+	sprite.texture=texture
+	sprite.hframes=cols
+	sprite.vframes=rows
+	sprite.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+	sprite.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sprite.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+	sprite.pixel_size=1.0/23
+	sprite.offset.y=31
+	node.add_child(sprite)
 
 func hide_node():
 	if is_instance_valid(node): node.queue_free()
 	node=null
-	skin.clear()
+	sprite=null
 
-func _drum(top:float,bottom:float,height:float) -> CylinderMesh:
-	var mesh:=CylinderMesh.new()
-	mesh.top_radius=top
-	mesh.bottom_radius=bottom
-	mesh.height=height
-	mesh.radial_segments=8
-	mesh.rings=1
-	return mesh
-
-func _part(mesh:Mesh,at:Vector3,tint:Color) -> MeshInstance3D:
-	var part:=MeshInstance3D.new()
-	part.mesh=mesh
-	part.position=at
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=tint
-	mat.emission_enabled=true
-	mat.emission=Color.BLACK
-	part.material_override=mat
-	skin.append(mat)
-	node.add_child(part)
-	return part
+func pose():
+	var camera:=node.get_viewport().get_camera_3d()
+	if camera:
+		var v:=camera.global_position-node.global_position
+		node.rotation.y=atan2(v.x,v.z)
+	sprite.rotation.z=tilt+sin(sway*22)*.13*sway
 
 func hit(amount:int,effect:String):
 	hp-=amount
@@ -117,9 +106,10 @@ func tick(dt:float):
 		if idle>5: hp=minf(FULL,hp+60*dt)
 	tilt=move_toward(tilt,1.45 if down>0 else 0.0,dt*5)
 	if not is_instance_valid(node): return
-	node.rotation=Vector3(-tilt-sin(sway*22)*.13*sway,facing,0)
+	node.position=spot
+	pose()
 	var glow:=Color(.8,.2,.1) if flash>0 else (Color(.1,.5,.6) if bound>0 else (Color(.5,.2,.02) if burn>0 else (Color(.1,.35,.05) if poison>0 else Color.BLACK)))
-	for mat in skin: mat.emission=glow
+	sprite.modulate=Color.WHITE if glow==Color.BLACK else Color.WHITE.lerp(glow,.58)
 
 func status() -> String:
 	if bound>0: return "Bound"
