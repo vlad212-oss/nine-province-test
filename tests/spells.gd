@@ -70,6 +70,25 @@ func run():
 		if row[2]=="focus": check(f.qi>91,row[0]+" recharge")
 		if row[2]=="blink": check(f.player.x>0,row[0]+" teleport")
 		count+=1
+	# The red frame means a real hit, and hit tints fade on bound enemies.
+	f.hurt_flash=0
+	f.book.slots=[5,2,3]   # not saved, so the reload check below still holds
+	f.timers[5]=0
+	f.qi=100
+	f.skill=1
+	f.foes[0].hp=1000
+	f.cast()
+	for i in 90:
+		for s in f.foes: s.wait=99
+		f.tick(.02)
+		check(f.hurt_flash==0,"Ward shows the hurt frame")
+	f.damage(f.foes[0],1,"root")
+	for i in 20: f.tick(.02)
+	check(f.foes[0].flash==0,"Hit tint stuck on a bound enemy")
+	f.invulnerable=0
+	f.health=3
+	f.hurt()
+	check(f.hurt_flash>0 and f.health==2,"Real hit shows the hurt frame")
 	f.leave()
 	copy.restore()
 	check(copy.known.size()==120 and copy.slots[0]==120,"Full book reload")

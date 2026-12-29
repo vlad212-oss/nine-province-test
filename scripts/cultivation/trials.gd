@@ -120,6 +120,12 @@ func key(code:int,down:bool):
 				mark(absf(angle_difference(phase,target))<.32)
 				cooldown=.48
 
+# Key releases go to another screen while this one is paused.
+func release_keys():
+	left=false
+	right=false
+	held=false
+
 func tick(dt:float):
 	if finished(): return
 	hit=move_toward(hit,0,dt)

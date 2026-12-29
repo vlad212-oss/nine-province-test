@@ -36,6 +36,7 @@ var keys:Dictionary={}
 var player:=CENTER+Vector2(-225,0)
 var health:=5
 var invulnerable:=0.0
+var hurt_flash:=0.0   # red frame after a real hit, not while a ward runs out
 var time:=0.0
 var tier:int
 var major:bool
@@ -225,6 +226,7 @@ func travel(dt:float):
 	for s in foes:
 		s.bound=maxf(0,s.bound-dt)
 		s.mark=maxf(0,s.mark-dt)
+		s.flash=maxf(0,s.flash-dt)
 		if s.dot>0:
 			s.dot-=dt
 			s.next_tick-=dt
@@ -267,6 +269,7 @@ func travel(dt:float):
 func hurt():
 	if invulnerable<=0:
 		health-=1
+		hurt_flash=.32
 		if health<=0 and rebirth>0:
 			health=3
 			rebirth=0
@@ -293,12 +296,12 @@ func tick(dt:float):
 	if health<=0 or foes.is_empty(): return
 	time+=dt
 	invulnerable=maxf(0,invulnerable-dt)
+	hurt_flash=maxf(0,hurt_flash-dt)
 	travel(dt)
 	var lure:=decoy if distraction>0 else player
 	if slow>0: dt*=.45
 	for s in foes:
 		if s.bound>0: continue
-		s.flash=maxf(0,s.flash-dt)
 		if s.charge>0:
 			s.charge=maxf(0,s.charge-dt)
 			if s.charge==0: strike(s)
@@ -359,7 +362,7 @@ func paint(ui):
 	ui.text_at("SPIRIT PLANE     /     "+(NAMES[tier] if major else "Restless shades")+"      ·      %d remaining"%foes.size(),36,22,GOLD)
 	ui.circle(Vector2(600,360),8,PALE,2)
 	ui.draw_circle(Vector2(600,360),2,CYAN)
-	if invulnerable>.4 and invulnerable<=.72: ui.draw_rect(Rect2(4,4,1192,712),Color(CRIMSON,.7),false,9)
+	if hurt_flash>0: ui.draw_rect(Rect2(4,4,1192,712),Color(CRIMSON,.7),false,9)
 	var effects:=PackedStringArray()
 	var durations:=[invulnerable,reflect,rebirth,boost,slow,haste,distraction]
 	for i in durations.size():
