@@ -1,17 +1,15 @@
 ; Engine configuration file.
-; Nine Provinces Map — Godot 4 version of the web map space.
-; Whole continent (24.9 x 18.0 km), 180 towns, free cam + player mode.
-; Full-resolution rendering (town labels illegible at 400x240); chunky
-; look via nearest-filtered textures, vertex-colour terrain, dusk grade.
+; Nine Provinces Playground v0.2.13 — Daggerfall-style 2.5D pixel test.
+; World renders at 400x240 (1.5x Daggerfall's 320x200 pixel count) inside a
+; SubViewport; qi effects draw smooth on a full-resolution overlay.
 
 config_version=5
 
 [application]
 
-config/name="Nine Provinces Map"
-config/version="0.1.0"
+config/name="Nine Provinces Playground"
+config/version="0.2.3"
 run/main_scene="res://main.tscn"
-run/max_fps=60
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
