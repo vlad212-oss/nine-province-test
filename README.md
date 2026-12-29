@@ -46,7 +46,7 @@ Player mode (Tab or V to switch; first spawn south of Greenstream):
   Space jump, CapsLock or double-tap Shift = qi-run (30 m/s)
 - F casts the readied spell, Q freezes time to choose one,
   1-9 and the mouse wheel use the quick keys (see SPELLS.md)
-- Terrain following at 1.7 m eye height; switching back to free cam
+- Terrain following at 1.48 m eye height; switching back to free cam
   keeps your position. F2 toggles the FPS counter (60 FPS cap).
 
 ## Start-up
@@ -64,3 +64,7 @@ Rivers follow the terrain visually. The map has no fluid simulation.
 
 Run `godot --headless --import` then `godot --headless --script tests/world.gd`
 from this directory to check the generated world.
+
+## Spirit beasts
+
+Nine regional species roam the wilderness near towns. Deer and foxes flee when hit. Other beasts can fight back, but their attacks leave you at least 1 HP.

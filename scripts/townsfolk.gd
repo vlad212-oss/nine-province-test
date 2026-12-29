@@ -127,7 +127,7 @@ func advance(g,c:Crowd,delta:float):
 				if w.route.is_empty(): turn_around(c,w)
 		var feet:float=g.height_at(w.p.x,w.p.y)
 		var v:Vector2=(w.p-c.center).abs()
-		feet+=.19 if maxf(v.x,v.y)<22 else .16
+		feet+=g.PLAZA_LIFT if maxf(v.x,v.y)<22 else g.ROAD_LIFT
 		w.sprite.position=Vector3(w.p.x,feet+bob+w.sprite.pixel_size*w.sprite.texture.get_height()*.5,w.p.y)
 
 func tick(g,delta:float):

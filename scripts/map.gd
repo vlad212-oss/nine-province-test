@@ -1088,6 +1088,49 @@ func _plan_roads() -> Array:
 		for k in line.size()-1: planned_roads.append([line[k],line[k+1]])
 	return lines
 
+# A shared cross section at each bend keeps both banks continuous.
+func _water_strip(st:SurfaceTool,index:int):
+	var line:PackedVector2Array=channels[index]
+	var levels:PackedFloat32Array=water_levels[index]
+	var flow:=1.0 if levels[0]>=levels[-1] else -1.0
+	var grid:=Vector2(WORLD_W/GRID_X,WORLD_H/GRID_Z)
+	var origin:=Vector2(-WORLD_W,-WORLD_H)*.5
+	var sections:=[]
+	var length:=0.0
+	for j in line.size():
+		var p:=line[j]
+		if j>0: length+=p.distance_to(line[j-1])
+		var dir:=line[maxi(0,j-1)].direction_to(line[mini(j+1,line.size()-1)])
+		var half_width:float=(23.0 if index<8 else 13.0)+1.55*sin(length*.022+index)+.65*sin(length*.053)
+		var side:=dir.orthogonal()*(half_width+1.8)
+		sections.append([p,dir,side,length*flow,half_width])
+	for j in sections.size()-1:
+		var a:Array=sections[j]
+		var b:Array=sections[j+1]
+		var strip:=PackedVector2Array([a[0]-a[2],b[0]-b[2],b[0]+b[2],a[0]+a[2]])
+		var bounds:=Rect2(strip[0],Vector2.ZERO)
+		for p in strip: bounds=bounds.expand(p)
+		var low:=((bounds.position-origin)/grid).floor()
+		var high:=((bounds.end-origin)/grid).floor()
+		for x in range(maxi(0,int(low.x)),mini(GRID_X,int(high.x)+1)):
+			for z in range(maxi(0,int(low.y)),mini(GRID_Z,int(high.y)+1)):
+				var u:=origin+Vector2(x,z)*grid
+				var v:=u+Vector2(grid.x,0)
+				var w:=u+Vector2(0,grid.y)
+				for tri in [PackedVector2Array([u,v,w]),PackedVector2Array([v,u+grid,w])]:
+					for poly in Geometry2D.intersect_polygons(strip,tri):
+						for k in range(1,poly.size()-1):
+							for p in [poly[0],poly[k],poly[k+1]]:
+								var da:float=absf((p-a[0]).dot(a[1]))
+								var db:float=absf((p-b[0]).dot(b[1]))
+								var t:=da/maxf(.0001,da+db)
+								var center:Vector2=a[0].lerp(b[0],t)
+								var normal:Vector2=a[1].lerp(b[1],t).normalized().orthogonal()
+								st.set_normal(Vector3.UP)
+								st.set_uv(Vector2(lerpf(a[3],b[3],t),(p-center).dot(normal)))
+								st.set_uv2(Vector2(lerpf(a[4],b[4],t),0))
+								st.add_vertex(Vector3(p.x,height_at(p.x,p.y)+.025+index*.00045,p.y))
+
 func _build_roads_and_bridges():
 	var path := SurfaceTool.new()
 	var river := SurfaceTool.new()
@@ -1095,12 +1138,7 @@ func _build_roads_and_bridges():
 	squares.begin(Mesh.PRIMITIVE_TRIANGLES)
 	path.begin(Mesh.PRIMITIVE_TRIANGLES)
 	river.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in channels.size():
-		for j in channels[i].size()-1:
-			var start:Vector2=channels[i][j]
-			var end:Vector2=channels[i][j+1]
-			var overlap:Vector2=(end-start).normalized()*6
-			_ribbon(river,start-overlap,end+overlap,46.0 if i<8 else 26.0,.10)
+	for i in channels.size(): _water_strip(river,i)
 	town_links = _road_pairs()
 	if not saved_world.has("lines"): saved_world["lines"]=_plan_roads()
 	road_lines = saved_world.lines
@@ -1112,15 +1150,19 @@ func _build_roads_and_bridges():
 			_lay_road(path,line[k],line[k+1],width)
 	for t in Towns.TOWNS:
 		var center := Vector2(t[4],t[5])
-		_ribbon(squares,center-Vector2(22,0),center+Vector2(22,0),44,.19)
+		_ribbon(squares,center-Vector2(22,0),center+Vector2(22,0),44,PLAZA_LIFT)
 	for tool in [path,river,squares]:
 		var mi := MeshInstance3D.new()
 		mi.mesh=tool.commit()
-		var mat := _mat(Color.WHITE if tool!=river else Color("4197b4"))
 		if tool==river:
-			mat.emission_enabled=true
-			mat.emission=Color("205775")
-			mat.emission_energy_multiplier=.45
+			mi.name="RiverSurface"
+			var water:=ShaderMaterial.new()
+			water.shader=preload("res://scripts/river.gdshader")
+			mi.material_override=water
+			mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			world.add_child(mi)
+			continue
+		var mat := _mat(Color.WHITE)
 		if tool==path: mat.albedo_texture=preload("res://assets/ground/packed_earth.png")
 		if tool==squares: mat.albedo_texture=preload("res://assets/ground/stone.png")
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -1128,8 +1170,8 @@ func _build_roads_and_bridges():
 		world.add_child(mi)
 
 func _lay_road(path:SurfaceTool,a:Vector2,b:Vector2,width:float):
-	var edge := [a,b]
-	roads.append(edge)
+	var edge := [a,b,width*.5]
+	roads.append([a,b])
 	var steps := ceili(a.distance_to(b)/64)
 	for j in steps+1:
 		var p := a.lerp(b,float(j)/steps)
@@ -1142,7 +1184,7 @@ func _lay_road(path:SurfaceTool,a:Vector2,b:Vector2,width:float):
 				if bucket.is_empty() or bucket.back()!=edge: bucket.append(edge)
 	# Overlap the bends slightly so no gap opens on the outside.
 	var lap := a.direction_to(b)*width*.25
-	_ribbon(path,a-lap,b+lap,width,.16)
+	_ribbon(path,a-lap,b+lap,width,ROAD_LIFT)
 	var reach := Rect2(a,Vector2.ZERO).expand(b)
 	for piece in _river_pieces():
 		if not reach.intersects(piece[0],true): continue
@@ -1171,7 +1213,7 @@ func _bridge(center:Vector2,dir:Vector2):
 	var levels := PackedFloat32Array()
 	for i in 13:
 		var pos := center+dir*(i-6)*5
-		levels.append(height_at(pos.x,pos.y)+.16+sin(PI*i/12.0)*2.6)
+		levels.append(height_at(pos.x,pos.y)+ROAD_LIFT+sin(PI*i/12.0)*2.6)
 	bridge_sites.append([center,dir,levels])
 	for j in 12:
 		var p := center+dir*(j-5.5)*5
@@ -1185,20 +1227,26 @@ func _bridge(center:Vector2,dir:Vector2):
 			_add("rail",0,0,Transform3D(basis.scaled_local(Vector3(.23,.22,length+.1)),Vector3(q.x,y+1.12,q.y)))
 			_add("pier",0,0,Transform3D(Basis.from_scale(Vector3(.42,6,.42)),Vector3(q.x,y-1.6,q.y)))
 
+const ROAD_LIFT:=.045
+const PLAZA_LIFT:=.06
+
 func walk_height(x:float,z:float) -> float:
 	var p := Vector2(x,z)
 	var y := height_at(x,z)
 	var lake:Array=LAKES[_lake_index(x,z)]
 	if ((p-Vector2(lake[0]))/Vector2(1400,920)).length()<1:
 		y=maxf(y,lake[1])
-	var lift := .16 if road_distance(p)<2.6 else 0.0
+	var lift:=0.0
+	for edge in road_cells.get(Vector2i((p/128).floor()),[]):
+		var distance:=p.distance_to(Geometry2D.get_closest_point_to_segment(p,edge[0],edge[1]))
+		lift=maxf(lift,ROAD_LIFT*(1.0-smoothstep(edge[2]-1.1,edge[2]+.65,distance)))
 	var cell := Vector2i(floori(x/900),floori(z/900))
 	for dx in range(-1,2):
 		for dz in range(-1,2):
 			for i in town_bucket.get(cell+Vector2i(dx,dz),[]):
 				var t:Array = Towns.TOWNS[i]
 				var v := (p-Vector2(t[4],t[5])).abs()
-				if maxf(v.x,v.y)<22: lift=.19
+				lift=maxf(lift,PLAZA_LIFT*(1.0-smoothstep(21,23,maxf(v.x,v.y))))
 	y+=lift
 	for ti in ports:
 		var tr:Transform3D=ports[ti]
@@ -1479,7 +1527,7 @@ func _build_towns():
 				best=score
 				landmark=p
 		reserved.append(landmark)
-		var loc := Vector3(landmark.x,height_at(landmark.x,landmark.y)+.19,landmark.y)
+		var loc := Vector3(landmark.x,height_at(landmark.x,landmark.y)+PLAZA_LIFT,landmark.y)
 		if t[2]=="main":
 			_add("hall",0,0,Transform3D(Basis.IDENTITY,loc))
 		elif t[2]=="big":
@@ -1517,7 +1565,7 @@ func _build_towns():
 				var stall_pos := centre+Vector2(side*17,row*8)
 				if stall_pos.distance_to(landmark)<7 or road_distance(stall_pos)<7 or _river_distance(stall_pos.x,stall_pos.y)<20: continue
 				reserved.append(stall_pos)
-				_add("stall",0,0,Transform3D(Basis(Vector3.UP,-side*PI/2),Vector3(stall_pos.x,height_at(stall_pos.x,stall_pos.y)+.2,stall_pos.y)))
+				_add("stall",0,0,Transform3D(Basis(Vector3.UP,-side*PI/2),Vector3(stall_pos.x,height_at(stall_pos.x,stall_pos.y)+PLAZA_LIFT,stall_pos.y)))
 		var lights:int = [14,10,7,5][TIER_RANK[t[2]]]
 		for li in lights:
 			var p := centre+Vector2.from_angle(TAU*(li+.36)/lights)*20
@@ -1527,7 +1575,7 @@ func _build_towns():
 				if p.distance_to(site)<4.8: occupied=true
 			if occupied: continue
 			reserved.append(p)
-			var base := Vector3(p.x,height_at(p.x,p.y)+.19,p.y)
+			var base := Vector3(p.x,height_at(p.x,p.y)+PLAZA_LIFT,p.y)
 			lantern_points.append(base+Vector3(.58,2.60,0))
 			_add("lamp",0,0,Transform3D(Basis.IDENTITY,base))
 	_build_waystations()
@@ -1856,6 +1904,7 @@ func _process(delta: float) -> void:
 	else:
 		_step_free_cam(delta)
 	_update_camera(delta)
+	magic.wildlife(minf(delta,.1))
 	population.tick(self,delta*(.45 if magic.slow>0 else 1.0))
 	fps_timer += delta
 	if fps_timer >= 0.5:
@@ -1944,7 +1993,7 @@ func _step_player(delta: float) -> void:
 
 func _update_camera(_delta: float) -> void:
 	if player_mode:
-		camera.position = player_pos + Vector3(0, 1.7, 0)
+		camera.position = player_pos + Vector3.UP*preload("res://scripts/player_scale.gd").EYES
 	else:
 		camera.position = cam_pos
 	camera.rotation = Vector3(pitch, yaw, 0)

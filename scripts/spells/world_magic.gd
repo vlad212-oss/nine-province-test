@@ -1,6 +1,6 @@
 extends Control
 ## Spells in the open world. Uses the same spells, costs and quick keys as the
-## spirit arena. The training dummies outside each town are the only targets;
+## spirit arena. Spirits and training dummies are targets;
 ## townspeople are never hurt.
 const Book=preload("res://scripts/spells/catalog.gd")
 const Fx=preload("res://scripts/spells/spell_fx.gd")
@@ -31,6 +31,57 @@ var pulse_colour:=Fx.CYAN
 var feedback:=""
 var feedback_time:=0.0
 
+const Beast=preload("res://assets/beasts/spirit_beast.gd")
+var beasts:Array=[]
+var awake:Array=[]
+var wild_scan:=0.0
+
+func _habitats():
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=12371
+	var seen:={}
+	for gate in g.gate_sites:
+		var ti:int=gate[0]
+		if seen.has(ti): continue
+		var town:Array=g.Towns.TOWNS[ti]
+		var species:int=g.Towns.PROVINCES.find_custom(func(province): return province[0]==town[1])
+		var out:=Vector2(town[4],town[5]).direction_to(gate[1])
+		for attempt in 14:
+			var p:Vector2=gate[1]+out*rng.randf_range(56,112)+out.orthogonal()*rng.randf_range(24,56)*(1 if attempt%2 else -1)
+			if _spawn(species,p,rng):
+				seen[ti]=true
+				if species in [0,6]:
+					for i in 2: _spawn(species,p+out*(i+1)*6,rng)
+				break
+	# Wild encounters also occur away from roads.
+	for i in 700:
+		var p:=Vector2(rng.randf_range(-12000,11200),rng.randf_range(-8620,8620))
+		_spawn(g._province_weights(p.x,p.y)[1],p,rng)
+
+func _spawn(species:int,p:Vector2,rng:RandomNumberGenerator) -> bool:
+	var beast:=Beast.new(species,Vector3(p.x,g.height_at(p.x,p.y),p.y),rng.randi())
+	if not beast.safe(g,p): return false
+	for offset in [Vector2.RIGHT*4,Vector2.DOWN*4]:
+		if absf(g.height_at(p.x+offset.x,p.y+offset.y)-beast.spot.y)>1.9: return false
+	beasts.append(beast)
+	return true
+
+func wildlife(dt:float):
+	wild_scan-=dt
+	if wild_scan<=0:
+		wild_scan=.45
+		awake.clear()
+		for beast in beasts:
+			if beast.spot.distance_squared_to(g.camera.position)<240*240:
+				if beast.node==null: beast.show_in(g.world)
+				awake.append(beast)
+			elif beast.node!=null:
+				beast.hide_node()
+				near.erase(beast)
+	for beast in awake:
+		beast.tick(dt)
+		beast.roam(g,dt*(.45 if slow>0 else 1.0))
+
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -40,6 +91,7 @@ func setup(map,new_book:Book):
 	g=map
 	book=new_book
 	timers.resize(Book.DATA.size())
+	_habitats()
 	for gate in g.gate_sites:
 		if not dummies.has(gate[0]): _place(gate[0],gate[1])
 
@@ -73,6 +125,7 @@ func reset():
 
 func _gather(from:Vector3):
 	near.clear()
+	near.append_array(awake)
 	for ti in dummies:
 		var close:bool=dummies[ti][0].spot.distance_to(from)<190
 		for dummy in dummies[ti]:
@@ -148,7 +201,7 @@ func cast():
 					strike(dummy,power*2 if effect=="sacrifice" else power,effect)
 		_:
 			var spread:=2 if effect in ["fan","burnfan"] else 0
-			var from:Vector3=g.player_pos+Vector3.UP*1.58
+			var from:Vector3=g.player_pos+Vector3.UP*preload("res://scripts/player_scale.gd").PALM
 			for i in range(-spread,spread+1):
 				var ray:=dir.rotated(Vector3.UP,i*.145)
 				shots.append({"pos":from+ray*.6,"vel":ray*row[6],"skill":id,"life":2.6,"trail":[]})
@@ -188,7 +241,8 @@ func tick(dt:float):
 	pulse=maxf(0,pulse-dt)
 	feedback_time=maxf(0,feedback_time-dt)
 	for i in range(1,timers.size()): timers[i]=maxf(0,timers[i]-dt)
-	for dummy in near: dummy.tick(dt)
+	for dummy in near:
+		if not dummy is Beast: dummy.tick(dt)
 	for i in range(bursts.size()-1,-1,-1):
 		bursts[i][1]+=dt
 		if bursts[i][1]>.45: bursts.remove_at(i)
@@ -264,10 +318,11 @@ func _draw():
 func _draw_dummy(dummy,camera:Camera3D):
 	var head:Vector3=dummy.spot+Vector3.UP*2.4
 	if camera.position.distance_to(head)>45 or camera.is_position_behind(head): return
-	if dummy.hp>=dummy.FULL and dummy.number_time<=0 and dummy.status()=="": return
+	var full:float=dummy.max_hp if dummy is Beast else dummy.FULL
+	if dummy.hp>=full and dummy.number_time<=0 and dummy.status()=="": return
 	var p:=camera.unproject_position(head)
 	draw_rect(Rect2(p-Vector2(35,0),Vector2(70,5)),Color("2b1720"))
-	draw_rect(Rect2(p-Vector2(35,0),Vector2(70*dummy.hp/dummy.FULL,5)),Color("ff684f"))
+	draw_rect(Rect2(p-Vector2(35,0),Vector2(70*dummy.hp/full,5)),Color("ff684f"))
 	var word:String="Beaten" if dummy.down>0 else dummy.status()
 	if word!="": Fx.text(self,word,p+Vector2(-60,-8),120,15,Fx.CYAN,HORIZONTAL_ALIGNMENT_CENTER)
 	if dummy.number_time>0: Fx.text(self,dummy.number,p+Vector2(-60,-26-26*(1-dummy.number_time)),120,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)

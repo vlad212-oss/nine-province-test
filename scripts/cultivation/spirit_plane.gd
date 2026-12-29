@@ -168,7 +168,7 @@ func cast():
 			var spread:=2 if effect in ["fan","burnfan"] else 0
 			for i in range(-spread,spread+1):
 				var ray:=dir.rotated(Vector3.UP,i*.145)
-				var start:=arena.point(player,1.58+height)+ray*.8
+				var start:=arena.point(player,preload("res://scripts/player_scale.gd").PALM+height)+ray*.8
 				shots.append({"pos":start,"vel":ray*row[6],"skill":id,"life":2.6,"trail":[]})
 			pulse=.12
 	remove_dead()

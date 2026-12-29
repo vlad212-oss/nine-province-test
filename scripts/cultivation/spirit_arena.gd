@@ -113,7 +113,7 @@ func point(v:Vector2,h:=0.0) -> Vector3:
 	return Vector3(v.x/24,h,v.y/24)
 
 func sync(f):
-	camera.position=point(f.player,1.7+f.height)
+	camera.position=point(f.player,preload("res://scripts/player_scale.gd").EYES+f.height)
 	camera.rotation=Vector3(f.pitch,f.yaw,0)
 	for i in wisps.size(): wisps[i].position.y=fmod(i*.71+f.time*.47,5.5)
 	for s in actors.keys():
