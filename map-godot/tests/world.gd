@@ -41,12 +41,28 @@ func run():
 	for gate in g.gate_sites:
 		var p:Vector2=gate[1]
 		if g.road_distance(p)>.01 or g._river_distance(p.x,p.y)<35: failed=true
-	for i in g.roads.size():
-		var a:Array=g.roads[i]
-		for j in i:
-			var b:Array=g.roads[j]
-			if a[0] in b or a[1] in b: continue
-			if Geometry2D.segment_intersects_segment(a[0],a[1],b[0],b[1])!=null: failed=true
+	# Roads may bend, but they only meet in towns and never loop over themselves.
+	var steep_roads:=0
+	for i in g.road_lines.size():
+		var pair:Array=g.road_lines[i][0]
+		var line:PackedVector2Array=g.road_lines[i][1]
+		if line[0]!=Vector2(g.Towns.TOWNS[pair[0]][4],g.Towns.TOWNS[pair[0]][5]): failed=true
+		if line[-1]!=Vector2(g.Towns.TOWNS[pair[1]][4],g.Towns.TOWNS[pair[1]][5]): failed=true
+		if g._line_grade(line)>.8: steep_roads+=1
+		for k in line.size()-1:
+			for n in range(k+2,line.size()-1):
+				if Geometry2D.segment_intersects_segment(line[k],line[k+1],line[n],line[n+1])!=null:
+					print("Road loops: ",g.Towns.TOWNS[pair[0]][0]," to ",g.Towns.TOWNS[pair[1]][0])
+					failed=true
+			for j in i:
+				var other:PackedVector2Array=g.road_lines[j][1]
+				for n in other.size()-1:
+					if line[k]==other[n] or line[k]==other[n+1] or line[k+1]==other[n] or line[k+1]==other[n+1]: continue
+					if Geometry2D.segment_intersects_segment(line[k],line[k+1],other[n],other[n+1])!=null:
+						print("Roads cross: ",g.Towns.TOWNS[pair[0]][0]," to ",g.Towns.TOWNS[pair[1]][0])
+						failed=true
+	print("Very steep roads ",steep_roads)
+	if steep_roads>3: failed=true
 	print("Min angle ",tightest," spacing ",spacing," gates ",g.gate_sites.size())
 	if tightest<30 or spacing<15.99 or g.gate_sites.size()!=2*g.town_links.size(): failed=true
 	g._toggle_mode()
