@@ -62,7 +62,8 @@ This is an exploration scene. Buildings, walls, bridge rails and
 tree trunks are solid for the player. Buildings have no interiors.
 Rivers follow the terrain visually, and the water runs up to 4.5 times as fast
 where the bed is steep. The ground is planned on a 256 × 192 grid and drawn on one
-twice as fine; change `FINE` in `scripts/map.gd` for more or fewer polygons. The map has no fluid simulation.
+twice as fine; change `FINE` in `scripts/map.gd` for more or fewer polygons. `SUMMITS` there sets the
+height and width of the four named mountains. The map has no fluid simulation.
 
 Run `godot --headless --import` then `godot --headless --script tests/world.gd`
 from this directory to check the generated world.
@@ -75,13 +76,13 @@ The 2.5D actors use nearest-filtered sprites. Each beast PNG in `assets/sprites/
 
 ### Spawn zones
 
-Beasts are not placed by hand. The world has 389 zones with room for 1,370 beasts:
+Beasts are not placed by hand. The world has 381 zones with room for 1,340 beasts:
 
 | Zones | Number | Beasts | Realms |
 |---|---|---|---|
 | Natural places, such as the Whispering Woods | 54 | 334 | set per place |
 | Outside each town | 180 | 440 | Mortal to Qi Condensation |
-| Wilderness | 155 | 596 | stronger further from towns |
+| Wilderness | 147 | 566 | stronger further from towns |
 
 A zone fills at random when you come near and empties when you are far away. Stronger beasts live near its middle. A beaten beast is replaced by a new one elsewhere in the zone, after 2 minutes for a Mortal and up to 9 for an Ascension beast. Change realms and numbers at the top of `scripts/spells/spawn_zones.gd`. `tests/river_wildlife.gd` fills every zone and prints the totals.
 

@@ -1,3 +1,4 @@
+@tool
 extends "res://assets/settlements/piece.gd"
 ## Build once in local coordinates. The parent supplies terrain heights.
 const MOON:=Color("9ceefa")

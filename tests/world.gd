@@ -192,14 +192,21 @@ func run():
 		if climb>12:
 			print("River ",i," climbs ",climb," m")
 			failed=true
-	# Roads must not eat the mountains again.
-	for summit in [["Celestial Peak",Vector2(1450,2250),780],["Hundred Thousand Peaks",Vector2(-3513,5876),830],["Mount Song",Vector2(900,-2150),380]]:
-		var top:=0.0
-		for x in range(-1400,1401,50):
-			for z in range(-1400,1401,50): top=maxf(top,g.height_at(summit[1].x+x,summit[1].y+z))
-		if top<summit[2]:
-			print(summit[0]," is only ",top," m high")
-			failed=true
+	# Each named mountain has its top at its marker, and falls away on all sides.
+	for place in g.place_sites:
+		if place[1]!="mountain": continue
+		var spot:=Vector2(place[3].x,place[3].z)
+		var plan:Array=g.SUMMITS.filter(func(row): return row[0].distance_to(spot)<25)[0]
+		var top:float=g.height_at(spot.x,spot.y)
+		var highest_near:=top
+		for x in range(-12,13):
+			for z in range(-12,13): highest_near=maxf(highest_near,g.height_at(spot.x+x*40,spot.y+z*40))
+		var fall:=INF
+		for i in 32:
+			var p:=spot+Vector2.from_angle(i*TAU/32)*300
+			fall=minf(fall,top-g.height_at(p.x,p.y))
+		print(place[0]," ",int(top)," m, falls at least ",int(fall)," m within 300 m")
+		if top<plan[1]-40 or highest_near>top+15 or fall<60: failed=true
 	for lake in g.LAKES:
 		var c:Vector2=lake[0]
 		var margin:=INF
