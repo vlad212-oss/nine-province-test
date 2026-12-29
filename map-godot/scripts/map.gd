@@ -51,6 +51,7 @@ const RIVERS := [
 var market=preload("res://scripts/market.gd").new()
 var population:=preload("res://scripts/townsfolk.gd").new()
 var street_obstacles:=[]
+var cultivation:=preload("res://scripts/cultivation/breakthrough.gd").new()
 var world: Node3D
 var camera: Camera3D
 var hud_label: Label
@@ -106,6 +107,10 @@ func _ready() -> void:
 	_build_labels()
 	_build_hud()
 	add_child(market)
+	var overlay:=CanvasLayer.new()
+	overlay.layer=10
+	add_child(overlay)
+	overlay.add_child(cultivation)
 	_update_camera(0.0)
 
 # ---------------------------------------------------------------- scene ---
@@ -1155,9 +1160,9 @@ func _build_hud() -> void:
 
 func _refresh_help() -> void:
 	if player_mode:
-		help_label.text = "PLAYER  E trade · WASD move · mouse look (click captures, Esc releases) · Shift sprint · Space jump · CapsLock qi-run · Tab/V free cam · F2 FPS"
+		help_label.text = "PLAYER  E trade · WASD move · mouse look (click captures, Esc releases) · Shift sprint · Space jump · CapsLock qi-run · Tab/V free cam · C cultivate · F2 FPS"
 	else:
-		help_label.text = "FREE CAM  WASD fly · mouse look (click captures, Esc releases) · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · F2 FPS"
+		help_label.text = "FREE CAM  WASD fly · mouse look (click captures, Esc releases) · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · C cultivate · F2 FPS"
 
 func _nearest_town(pos: Vector3) -> String:
 	var best := ""
@@ -1172,7 +1177,13 @@ func _nearest_town(pos: Vector3) -> String:
 # ---------------------------------------------------------------- input ---
 
 func _unhandled_input(event: InputEvent) -> void:
+	if cultivation.visible:
+		cultivation.handle(event)
+		return
 	if player_mode and market.handle(event,player_pos): return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_C:
+		cultivation.open()
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -1232,7 +1243,7 @@ func _key(code: Key) -> bool:
 	return Input.is_physical_key_pressed(code)
 
 func _process(delta: float) -> void:
-	if market.active>=0: return
+	if market.active>=0 or cultivation.visible: return
 	time += delta
 	if player_mode:
 		_step_player(delta)

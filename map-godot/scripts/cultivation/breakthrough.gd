@@ -1,0 +1,301 @@
+extends Control
+const Trial=preload("res://scripts/cultivation/trials.gd")
+const SAVE_PATH="user://nine_provinces_cultivation.cfg"
+const GOLD=Color("f4c278")
+const JADE=Color("76e9cd")
+const PAPER=Color("f4eed9")
+const INK=Color("0c1922")
+const RED=Color("ff8368")
+const MID=Vector2(600,343)
+const FIGURE=preload("res://assets/characters/straw_hat_wanderer.png")
+enum Mode { READY, PLAY, LOST, VISION, WON }
+var mode:=Mode.READY
+var realm:=0
+var stage:=0
+var trial:Trial
+var clock:=0.0
+var major:=false
+var save_path:=SAVE_PATH
+var saved:=true
+var practice:=-1
+var previous_mouse:int
+
+func _ready():
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	hide()
+	load_progress()
+
+func load_progress():
+	var cfg:=ConfigFile.new()
+	if cfg.load(save_path)!=OK: return
+	realm=clampi(int(cfg.get_value("path","realm",0)),0,7)
+	stage=clampi(int(cfg.get_value("path","stage",0)),0,Trial.COUNTS[realm]-1)
+
+func open():
+	previous_mouse=Input.mouse_mode
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	show()
+	prepare()
+
+func choose(id:int):
+	practice=posmod(id,Trial.TITLES.size())
+	major=practice<7
+	mode=Mode.READY
+	clock=0
+	trial=Trial.new()
+	trial.start(practice,0)
+
+func prepare():
+	practice=-1
+	mode=Mode.READY
+	clock=0
+	if realm==7: return
+	major=stage+1==Trial.COUNTS[realm]
+	trial=Trial.new()
+	trial.start(realm if major else Trial.MINORS[realm],stage)
+
+func advance():
+	if practice>=0:
+		mode=Mode.VISION if major else Mode.WON
+		clock=0
+		return
+	if major:
+		realm+=1
+		stage=0
+	else: stage+=1
+	var cfg:=ConfigFile.new()
+	cfg.set_value("path","realm",realm)
+	cfg.set_value("path","stage",stage)
+	saved=cfg.save(save_path)==OK
+	mode=Mode.VISION if major else Mode.WON
+	clock=0
+
+func handle(event:InputEvent):
+	if not event is InputEventKey or event.echo: return
+	var code:int=event.physical_keycode
+	if code==KEY_ESCAPE and event.pressed:
+		hide()
+		Input.mouse_mode=previous_mouse
+		return
+	if event.pressed and mode in [Mode.READY,Mode.WON,Mode.LOST]:
+		if code==KEY_P:
+			if practice>=0: prepare()
+			else: choose(0)
+			return
+		if practice>=0 and code in [KEY_LEFT,KEY_RIGHT]:
+			choose(practice+(1 if code==KEY_RIGHT else -1))
+			return
+		if practice>=0 and major and code==KEY_V:
+			mode=Mode.VISION
+			clock=0
+			return
+	if event.pressed and code==KEY_ENTER:
+		match mode:
+			Mode.READY:
+				if realm<7 or practice>=0: mode=Mode.PLAY
+			Mode.LOST:
+				if practice>=0: choose(practice)
+				else: prepare()
+				mode=Mode.PLAY
+			Mode.VISION: mode=Mode.WON
+			Mode.WON:
+				if practice>=0: choose(practice)
+				else: prepare()
+	elif mode==Mode.PLAY:
+		trial.key(code,event.pressed)
+
+func _process(delta:float):
+	if not visible: return
+	clock+=delta
+	if mode==Mode.PLAY:
+		trial.tick(minf(delta,.08))
+		if trial.success(): advance()
+		elif trial.finished(): mode=Mode.LOST
+	elif mode==Mode.VISION and clock>=4.5: mode=Mode.WON
+	queue_redraw()
+
+func text_at(s:String,y:float,px:int,col:Color=PAPER,x:float=600):
+	draw_string(ThemeDB.fallback_font,Vector2(x-560,y),s,HORIZONTAL_ALIGNMENT_CENTER,1120,px,col)
+
+func circle(p:Vector2,r:float,col:Color,width:=2.0):
+	draw_arc(p,r,0,TAU,96,col,width,true)
+
+func spark(p:Vector2,r:float,col:Color):
+	draw_circle(p,r*2.7,Color(col,.10))
+	draw_circle(p,r*1.6,Color(col,.21))
+	draw_circle(p,r,col)
+
+func arrow(p:Vector2,id:int,col:Color):
+	var d:=Vector2.UP.rotated(id*PI/2)
+	draw_line(p-d*15,p+d*15,col,5,true)
+	for side in [-1,1]:
+		draw_line(p+d*15,p+d*2+d.orthogonal()*side*13,col,5,true)
+
+func _draw():
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
+	draw_rect(Rect2(0,0,1200,720),Color("09141cf8"))
+	for j in 3:
+		var poly:=PackedVector2Array([Vector2(0,720)])
+		for i in 121:
+			var y:=462+j*66+39*sin(i*.107+j*4)+18*cos(i*.26+j)+6*sin(i*.9)
+			poly.append(Vector2(i*10,y))
+		poly.append(Vector2(1200,720))
+		draw_colored_polygon(poly,[Color("152e39"),Color("102731"),INK][j])
+	for i in 45:
+		var p:=Vector2(fmod(i*193.7+clock*3,1200),fposmod(i*87.3-clock*(3+i%9),720))
+		draw_circle(p,1+i%2,Color(GOLD,.18))
+	draw_rect(Rect2(26,24,1148,672),Color(GOLD,.4),false,1)
+	for x in [46,1154]:
+		for y in [44,676]:
+			draw_rect(Rect2(x-5,y-5,10,10),GOLD,false,2)
+	text_at("N I N E   P R O V I N C E S     /     C U L T I V A T I O N",70,15,GOLD)
+	if mode==Mode.VISION:
+		text_at(Trial.REALMS[practice+1 if practice>=0 else realm],140,39)
+		vision(clock/4.5,practice+1 if practice>=0 else realm)
+		text_at("Enter   Skip",658,18)
+		return
+	if practice>=0 and mode==Mode.WON:
+		text_at("Practice complete",320,38,JADE)
+		text_at("Your cultivation save is unchanged.",385,23)
+		text_at("Enter   Replay     ← →   Change trial     P   Progression",650,20)
+		return
+	if mode==Mode.WON or (realm==7 and mode==Mode.READY and practice<0):
+		text_at("The veil has opened" if realm==7 else "Breakthrough complete",190,36,GOLD)
+		circle(MID,109,JADE)
+		draw_texture_rect(FIGURE,Rect2(572,270,56,146),false)
+		text_at(Trial.stage_name(realm,stage),530,32)
+		text_at("Progress saved" if saved else "Save failed · progress is temporary",580,19,JADE if saved else RED)
+		text_at("P   Practice          Esc   Return to world" if realm==7 else "Enter   Next trial          Esc   Return to world",650,20)
+		return
+	if practice>=0:
+		text_at("Practice    ·    %d / 13    ·    "%(practice+1)+Trial.REALMS[practice+1 if major else practice-6],119,22)
+	else:
+		text_at(Trial.stage_name(realm,stage)+"     →     "+Trial.stage_name(realm+int(major),0 if major else stage+1),119,22)
+	text_at(("Major breakthrough    /    " if major else "Stage training    /    ")+Trial.TITLES[trial.kind],168,29,GOLD)
+	if mode==Mode.LOST:
+		text_at("Your circulation broke",330,37,RED)
+		text_at("Your current stage is safe.",382,22)
+		text_at("Enter   Retry          Esc   Leave",647,21)
+		return
+	if mode==Mode.READY:
+		for i in 3:
+			draw_arc(MID,85+i*22,clock*(i+1)*.34,clock*(i+1)*.34+5.25,80,Color(JADE,.4+i*.2),2,true)
+		draw_texture_rect(FIGURE,Rect2(573,273,54,141),false)
+		if practice>=0:
+			text_at("← →   Trial      Enter   Begin      P   Progression"+("      V   Preview animation" if major else ""),650,20,GOLD)
+		else:
+			text_at("Enter   Begin          P   Practice          Esc   Leave",650,22,GOLD)
+	else:
+		board()
+		text_at("%d / %d       ·       %d s       ·       %d chances" % [trial.score,trial.goal,ceili(trial.limit-trial.elapsed),trial.lives] if trial.kind!=Trial.Game.STILL else "%d / 5 seconds balanced      ·      %d s left"%[trial.score,ceili(trial.limit-trial.elapsed)],594,22,RED if trial.hit<0 else JADE)
+		text_at("Esc   Abandon attempt",652,18)
+	text_at(Trial.HELP[trial.kind],535,21)
+
+func board():
+	var t:=trial
+	const g=Trial.Game
+	match t.kind:
+		g.HAMMER,g.STILL,g.POUR:
+			var span:float=.14 if t.kind==g.STILL else (.105 if t.kind==g.POUR else .11)
+			draw_rect(Rect2(290,324,620,38),Color("334856"))
+			draw_rect(Rect2(290+620*(t.target-span),324,1240*span,38),JADE)
+			spark(Vector2(290+t.gauge*620,343),13,GOLD)
+			if t.kind==g.POUR: text_at("Release" if t.held else "Hold SPACE",435,23)
+		g.CORE,g.TWIN,g.DOMAIN:
+			circle(MID,105,Color("3b5660"))
+			var a:float=t.gauge if t.kind==g.DOMAIN else t.target
+			var arc:float=.53 if t.kind==g.DOMAIN else (.5 if t.kind==g.TWIN else .42)
+			draw_arc(MID,105,a-arc,a+arc,44,JADE,11,true)
+			if t.kind==g.TWIN: spark(MID+Vector2.from_angle(a)*105,9,JADE)
+			var pos:=Vector2.from_angle(t.target)*(158-53*t.phase) if t.kind==g.DOMAIN else Vector2.from_angle(t.phase)*105
+			spark(MID+pos,11,GOLD)
+			spark(MID,18,Color(GOLD,.65))
+		g.STORM:
+			circle(MID,94,JADE,4)
+			circle(MID,55,JADE,4)
+			circle(MID,177-130*t.phase,GOLD,4)
+			arrow(MID,int(t.target),PAPER)
+		g.RAIN:
+			draw_line(Vector2(286,456),Vector2(914,456),Color("517888"),3)
+			draw_rect(Rect2(600+250*t.gauge-65,442,130,14),JADE)
+			spark(Vector2(600+250*t.target,230+t.phase*212),10,GOLD)
+		g.ECHO,g.CHANNEL:
+			for i in t.goal:
+				var p:=MID+Vector2((i-(t.goal-1)*.5)*90,0)
+				var col:=JADE if i<t.score else (GOLD if i==t.score and t.reveal<=0 else PAPER)
+				circle(p,32,col)
+				if t.kind==g.CHANNEL or t.reveal>0 or i<t.score: arrow(p,t.sequence[i],col)
+			if t.kind==g.ECHO: text_at("Memorize   %d"%ceili(t.reveal) if t.reveal>0 else "Repeat the sequence",442,23)
+		_:
+			var p:=MID
+			if t.kind==g.STRIDE:
+				for x in [-85,85]: circle(MID+Vector2(x,0),56,Color("57616b"))
+				p.x+=-85 if t.sequence[t.score]==3 else 85
+			circle(p,51,RED if t.kind==g.MIRROR else JADE,4)
+			arrow(p,t.sequence[t.score],GOLD)
+
+func vision(t:float,destination:int):
+	var p:=MID+Vector2(0,30)
+	var rise:=smoothstep(.48,1,t)
+	var aura:=JADE if destination%2==0 else GOLD
+	for i in 3:
+		circle(p,75+160*fmod(t+i/3.0,1.0),Color(aura,.3*(1-fmod(t+i/3.0,1.0))))
+	var lift:float=225*rise if destination==7 else 0
+	if destination==7:
+		for side in [-1,1]:
+			var x:float=600+side*(22+145*rise)
+			draw_rect(Rect2(x-12,203,24,343),GOLD)
+			draw_rect(Rect2(x-17,207,34,335),Color(GOLD,.3))
+	draw_texture_rect(FIGURE,Rect2(562,p.y-104-lift,76,200),false,Color(1,1,1,1-rise if destination==7 else 1))
+	match destination:
+		1: # Nine waves of tempering move from the feet to the crown.
+			for i in 9:
+				var u:=clampf(2*t-i*.12,0,1)
+				if u>0 and u<1:
+					draw_arc(p+Vector2(0,92-u*185),40+u*12,0,TAU,48,Color(GOLD,sin(PI*u)),4)
+					for side in [-1,1]: spark(p+Vector2(side*(38+u*60),90-u*171),4,GOLD)
+		2: # Qi winds inward.
+			for i in 120:
+				var u:=fmod(t+i/120.0,1)
+				spark(p+Vector2.from_angle(15*u+i%3*TAU/3)*(1-u)*215*(1-rise),1+3*u,JADE)
+			spark(p,4+rise*21,PAPER)
+		3: # Droplets liquefy and settle into a stepped foundation.
+			for i in 29:
+				var u:=fmod(i*.347+t*2,1.0)
+				spark(p+Vector2(sin(i*42)*145*(1-u),-168+u*255),3,JADE)
+			for i in 5:
+				var w:float=(174-i*19)*smoothstep(i*.13,i*.13+.28,t)
+				draw_rect(Rect2(600-w,512-i*12,w*2,9),GOLD if i==4 else JADE)
+		4: # Fragments fuse around the core.
+			for i in 22:
+				var d:=Vector2.from_angle(TAU*i/22+3*t)
+				var a:=p+d*(50+128*(1-smoothstep(0,.68,t)))
+				draw_line(a,a+d*(8+20*rise),GOLD,4)
+			spark(p,7+34*smoothstep(0,.65,t),GOLD)
+			circle(p,48+sin(t*22)*4,PAPER,2)
+		5: # A second, translucent self steps out.
+			var spirit:=p+Vector2(112*sin(t*PI),-118*t)
+			draw_texture_rect(FIGURE,Rect2(spirit-Vector2(26,65),Vector2(52,130)),false,Color(.65,.94,1,.78))
+			circle(spirit,76,Color("afefff"))
+			draw_line(p,spirit,Color(JADE,.65),2)
+		6: # A sheltering domain parts the rain.
+			var r:=185*smoothstep(0,.65,t)
+			draw_circle(p,r,Color(JADE,.10))
+			circle(p,r,JADE,3)
+			for i in 96:
+				var a:=p+Vector2(fmod(i*173.0,690)-345,fmod(i*43+t*950,440)-220)
+				if a.distance_to(p)>r+15: draw_line(a,a+Vector2(-3,13),PAPER,1)
+		7: # Nine bolts open the gate.
+			for i in 9:
+				var u:=t-i*.068
+				if u<0 or u>.19: continue
+				var last:=Vector2(600+sin(i*11)*260,165)
+				for k in range(1,10):
+					var next:=last.lerp(p,1.0/(10-k))
+					if k<9: next.x+=sin(k*35+i*13)*29
+					draw_line(last,next,Color(PAPER,1-u/.19),3)
+					last=next
+			for i in 48:
+				var d:=Vector2.from_angle(i*TAU/48)
+				spark(p+d*rise*244,2+rise*3,GOLD)

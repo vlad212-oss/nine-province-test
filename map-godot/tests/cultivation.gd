@@ -1,0 +1,95 @@
+extends SceneTree
+const UI=preload("res://scripts/cultivation/breakthrough.gd")
+const T=preload("res://scripts/cultivation/trials.gd")
+const G=T.Game
+const PATH="user://breakthrough_test_only.cfg"
+var ui:=UI.new()
+
+func _initialize():
+	run.call_deferred()
+
+func press(code:int,down:=true):
+	var event:=InputEventKey.new()
+	event.physical_keycode=code
+	event.pressed=down
+	ui.handle(event)
+
+func step(t:T):
+	match t.kind:
+		G.HAMMER:
+			if absf(t.gauge-t.target)<.07: press(KEY_SPACE)
+		G.STILL:
+			press(KEY_SPACE,t.gauge<t.target)
+		G.CORE,G.TWIN:
+			if absf(angle_difference(t.phase,t.target))<.18: press(KEY_SPACE)
+		G.POUR:
+			press(KEY_SPACE,t.gauge<t.target)
+		G.DOMAIN,G.RAIN:
+			var diff:=angle_difference(t.gauge,t.target) if t.kind==G.DOMAIN else t.target-t.gauge
+			press(KEY_RIGHT,diff>.06)
+			press(KEY_LEFT,diff<-.06)
+		G.STORM:
+			if t.phase>.75: press(t.expected())
+		_:
+			if t.reveal<=0: press(t.expected())
+
+func run():
+	if FileAccess.file_exists(PATH): DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	ui.save_path=PATH
+	root.add_child(ui)
+	ui.set_process(false)
+	ui.open()
+	await process_frame
+	press(KEY_ENTER)
+	for i in 3:
+		press(KEY_SPACE)
+		for j in 101: ui._process(.02)
+	if ui.mode!=UI.Mode.LOST or ui.realm!=0:
+		push_error("Failure changed progress")
+		quit(1)
+		return
+	press(KEY_ESCAPE)
+	ui.open()
+	var count:=0
+	var visions:=0
+	while ui.realm<7 and count<35:
+		press(KEY_ENTER)
+		await process_frame
+		for i in 2100:
+			if ui.mode!=UI.Mode.PLAY: break
+			step(ui.trial)
+			ui._process(1.0/60)
+		if ui.mode==UI.Mode.VISION:
+			visions+=1
+			for i in 10:
+				ui._process(.46)
+				await process_frame
+		if ui.mode!=UI.Mode.WON or not ui.saved:
+			push_error("Cannot clear "+T.TITLES[ui.trial.kind])
+			quit(1)
+			return
+		var copy:=UI.new()
+		copy.save_path=PATH
+		copy.load_progress()
+		if copy.realm!=ui.realm or copy.stage!=ui.stage:
+			quit(1)
+			return
+		copy.free()
+		count+=1
+		press(KEY_ENTER)
+		await process_frame
+	press(KEY_P)
+	for i in 13:
+		if ui.practice!=i: quit(1); return
+		if i<7:
+			press(KEY_V)
+			ui._process(.5)
+			await process_frame
+			press(KEY_ENTER)
+		press(KEY_RIGHT)
+		await process_frame
+	press(KEY_P)
+	if ui.realm!=7 or ui.practice!=-1: quit(1); return
+	print("Completed ",count," breakthroughs including ",visions," visions")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	quit(0 if count==34 and visions==7 else 1)
