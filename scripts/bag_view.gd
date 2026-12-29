@@ -46,7 +46,7 @@ func _draw():
 	draw_rect(Rect2(170,100,860,500),Color("211819fa"))
 	draw_rect(Rect2(170,100,860,500),Color("c29858"),false,2)
 	Fx.text(self,"Your bag",Vector2(196,148),300,28,Color("ffe4ac"))
-	Fx.text(self,"%d silver"%market.silver,Vector2(700,146),304,20,Color("ffd98a"),HORIZONTAL_ALIGNMENT_RIGHT)
+	Fx.text(self,Items.Money.text(market.copper),Vector2(500,146),504,20,Color("ffd98a"),HORIZONTAL_ALIGNMENT_RIGHT)
 	var list:=contents()
 	var first:=maxi(0,at/COLUMNS-ROWS+1)*COLUMNS
 	for i in COLUMNS*ROWS:
@@ -65,6 +65,6 @@ func _draw():
 		Items.draw_picture(self,item,Rect2(800,192,160,160))
 		Fx.text(self,item,Vector2(742,402),276,20,Color("ffe4ac"),HORIZONTAL_ALIGNMENT_CENTER)
 		Fx.text(self,Items.KINDS[Items.kind(item)],Vector2(742,426),276,15,Fx.DIM,HORIZONTAL_ALIGNMENT_CENTER)
-		Fx.text(self,"Shops pay %d silver each"%Items.resale(item),Vector2(742,462),276,16,Fx.CYAN,HORIZONTAL_ALIGNMENT_CENTER)
+		Fx.text(self,"Shops pay "+Items.Money.short(Items.resale(item))+" each",Vector2(742,462),276,16,Fx.CYAN,HORIZONTAL_ALIGNMENT_CENTER)
 		Fx.text(self,market.buyers(item),Vector2(742,488),276,15,Fx.DIM,HORIZONTAL_ALIGNMENT_CENTER)
 	Fx.text(self,"Arrow keys  Select        I or Esc  Close",Vector2(196,580),700,16,Fx.DIM)

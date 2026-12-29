@@ -1,6 +1,8 @@
 extends CanvasLayer
 
 const Items := preload("res://scripts/items.gd")
+const Money := Items.Money
+const SAVE_PATH := "user://nine_provinces_bag.cfg"
 # Name, awning, two wares and the beast materials this shop takes. Prices and
 # pictures are in items.gd.
 const TRADES := [
@@ -18,16 +20,42 @@ const TRADES := [
 	["Outfitter","495e75","Hemp rope","Travel pack",[]]
 ]
 var sites:Array=[]
-var silver:=100
+var copper:=2*Money.SILVER   # everything you own, counted in copper
 var bag:Dictionary={}
+var save_path:=SAVE_PATH
+var saved:=true
 var active:=-1
 var cursor:=0
 var prompt:=Label.new()
 var panel:=preload("res://scripts/shop_view.gd").new()
 var signs:Array=[]
 
+## Money and bag, from an earlier session. A damaged file falls back to the
+## copy from the save before it.
+func restore():
+	for path in [save_path,save_path+".old"]:
+		var cfg:=ConfigFile.new()
+		if cfg.load(path)!=OK or not cfg.has_section_key("purse","copper"): continue
+		copper=maxi(0,int(cfg.get_value("purse","copper")))
+		bag.clear()
+		if cfg.has_section("bag"):
+			for item in cfg.get_section_keys("bag"):
+				var amount:=int(cfg.get_value("bag",item))
+				if Items.LIST.has(item) and amount>0: bag[item]=amount
+		return
+
+func store():
+	var cfg:=ConfigFile.new()
+	cfg.set_value("purse","copper",copper)
+	for item in bag: cfg.set_value("bag",item,bag[item])
+	saved=cfg.save(save_path+".new")==OK
+	if not saved: return
+	if FileAccess.file_exists(save_path): DirAccess.rename_absolute(save_path,save_path+".old")
+	saved=DirAccess.rename_absolute(save_path+".new",save_path)==OK
+
 func _ready():
 	layer=5
+	restore()
 	add_child(prompt)
 	prompt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	prompt.position+=Vector2(-220,-86)
@@ -82,19 +110,22 @@ func exchange(buy:bool) -> String:
 	var cost:=Items.price(item)
 	if buy:
 		if cursor>=2: return "This item is accepted for resale only."
-		if silver<cost: return "Not enough silver."
-		silver-=cost
+		if copper<cost: return "Not enough money."
+		copper-=cost
 		bag[item]=bag.get(item,0)+1
+		store()
 		return "Bought "+item
 	if bag.get(item,0)==0: return "You have none to sell."
-	silver+=Items.resale(item)
+	copper+=Items.resale(item)
 	bag[item]-=1
 	if bag[item]==0: bag.erase(item)
+	store()
 	cursor=mini(cursor,wares().size()-1)
 	return "Sold "+item
 
 func collect(items:Dictionary):
 	for item in items: bag[item]=bag.get(item,0)+items[item]
+	if not items.is_empty(): store()
 
 func greeting() -> String:
 	if active==2: return "We buy goods from every shop."

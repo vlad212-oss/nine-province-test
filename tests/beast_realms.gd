@@ -9,6 +9,7 @@ func run():
 	var paths:={}
 	for k in 9:
 		var last:=0.0
+		var strongest:=0.0
 		for level in 8:
 			var b:=Beast.new(k,Vector3.ZERO,101,level)
 			b.show_in(world)
@@ -21,7 +22,12 @@ func run():
 				quit(1)
 				return
 			last=b.body_scale
-			b.hit(999,"bolt")
+			if b.max_hp<=strongest:
+				push_error("A higher realm is not tougher")
+				quit(1)
+				return
+			strongest=b.max_hp
+			b.hit(9999,"bolt")
 			b.tick(36)
 			if b.realm!=level or b.hp!=b.max_hp or b.sprite.texture!=tex:
 				quit(1)

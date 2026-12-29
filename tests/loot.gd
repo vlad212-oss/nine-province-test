@@ -32,6 +32,8 @@ func run():
 	check(Items.MATERIALS.size()==Beast.NAMES.size() and Items.CORES.size()==Beast.REALMS.size(),"One material per beast, one core per realm")
 	g=load("res://main.tscn").instantiate()
 	g.spellbook.book.file="user://loot_test_only.cfg"
+	g.market.save_path="user://loot_test_bag.cfg"
+	for end in ["",".old"]: DirAccess.remove_absolute(g.market.save_path+end)
 	root.add_child(g)
 	await process_frame
 	for trade in g.market.TRADES: check(Items.LIST.has(trade[2]) and Items.LIST.has(trade[3]),"Unknown ware in "+trade[0])
@@ -46,13 +48,14 @@ func run():
 			var found:Array=g.loot.contents(beast)
 			check(found.count(Items.MATERIALS[species])==1+realm/3,"Material amount")
 			check((Items.CORES[realm] in found)==(realm>0),"Core of the realm")
-			check(g.loot.contents(beast).size()==1+realm/3,"A second core right away")
-			g.loot.time+=601
-			check((Items.CORES[realm] in g.loot.contents(beast))==(realm>0),"Core grows back")
 
 	# Beat a real one with a spell, wait, then walk over what it left.
 	var m=g.magic
-	var beast=m.beasts.filter(func(b): return b.species==6 and b.realm==3)[0]
+	var zone=m.zones.filter(func(z): return z.name=="The Steppe")[0]
+	check(zone.spawn(g,Vector2.INF,0,m.wild_rng),"No room on the steppe")
+	var beast=Beast.new(6,zone.beasts[0].spot,1,3)
+	zone.beasts=[beast]
+	zone.awake=true
 	g.player_pos=beast.spot+Vector3(6,0,0)
 	g.player_pos.y=g.walk_height(g.player_pos.x,g.player_pos.z)
 	g._update_camera(0)
@@ -89,12 +92,12 @@ func run():
 		check(g.market.active==visit[0],"Shop opens")
 		var goods:Array=g.market.wares()
 		check(visit[1] in goods and visit[2] not in goods,"Wrong goods in shop %d"%visit[0])
-		var silver:int=g.market.silver
+		var money:int=g.market.copper
 		while g.market.wares()[g.market.cursor]!=visit[1]: press(KEY_DOWN)
 		press(KEY_B)
-		check(g.market.silver==silver,"Bought a resale item")
+		check(g.market.copper==money,"Bought a resale item")
 		press(KEY_S)
-		check(g.market.silver==silver+Items.resale(visit[1]),"Sale price")
+		check(g.market.copper==money+Items.resale(visit[1]),"Sale price")
 		press(KEY_ESCAPE)
 	g.player_pos=shop(2)
 	press(KEY_E)

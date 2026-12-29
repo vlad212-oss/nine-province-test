@@ -33,58 +33,47 @@ var feedback_time:=0.0
 var hurt_flash:=0.0
 
 const Beast=preload("res://assets/beasts/spirit_beast.gd")
-var beasts:Array=[]
-var awake:Array=[]
+const Zones=preload("res://scripts/spells/spawn_zones.gd")
+var zones:Array=[]
+var beasts:Array=[]     # every beast in the zones around you
+var awake:Array=[]      # those close enough to see
 var wild_scan:=0.0
-
-func _habitats():
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=12371
-	var seen:={}
-	for gate in g.gate_sites:
-		var ti:int=gate[0]
-		if seen.has(ti): continue
-		var town:Array=g.Towns.TOWNS[ti]
-		var species:int=g.Towns.PROVINCES.find_custom(func(province): return province[0]==town[1])
-		var out:=Vector2(town[4],town[5]).direction_to(gate[1])
-		for attempt in 14:
-			var p:Vector2=gate[1]+out*rng.randf_range(56,112)+out.orthogonal()*rng.randf_range(24,56)*(1 if attempt%2 else -1)
-			if _spawn(species,p,rng):
-				seen[ti]=true
-				if species in [0,6]:
-					for i in 2: _spawn(species,p+out*(i+1)*6,rng)
-				break
-	# Wild encounters also occur away from roads.
-	for i in 700:
-		var p:=Vector2(rng.randf_range(-12000,11200),rng.randf_range(-8620,8620))
-		_spawn(g._province_weights(p.x,p.y)[1],p,rng)
-
-func _spawn(species:int,p:Vector2,rng:RandomNumberGenerator) -> bool:
-	var beast:=Beast.new(species,Vector3(p.x,g.height_at(p.x,p.y),p.y),rng.randi())
-	if not beast.safe(g,p): return false
-	for offset in [Vector2.RIGHT*4,Vector2.DOWN*4]:
-		if absf(g.height_at(p.x+offset.x,p.y+offset.y)-beast.spot.y)>1.9: return false
-	beasts.append(beast)
-	return true
+var wild_time:=0.0
+var wild_rng:=RandomNumberGenerator.new()
 
 func wildlife(dt:float):
 	wild_scan-=dt
+	wild_time+=dt
 	if wild_scan<=0:
 		wild_scan=.45
+		beasts.clear()
 		awake.clear()
-		for beast in beasts:
+		var eye:=Vector2(g.camera.position.x,g.camera.position.z)
+		for zone in zones:
+			zone.update(g,wild_time,eye,wild_rng)
+			beasts.append_array(zone.beasts)
+		for beast in beasts.duplicate():
 			if beast.spot.distance_squared_to(g.camera.position)<240*240:
 				if beast.node==null: beast.show_in(g.world)
 				awake.append(beast)
-			elif beast.node!=null:
-				beast.hide_node()
-				near.erase(beast)
-	for beast in awake:
+			elif beast.down>0: _lose(beast)
+			elif beast.node!=null: beast.hide_node()
+		near=near.filter(func(target): return not target is Beast or target in awake)
+	for beast in awake.duplicate():
 		beast.tick(dt)
 		beast.roam(g,dt*(.45 if slow>0 else 1.0))
 		if beast.beaten:
 			beast.beaten=false
 			g.loot.spill(g,beast)
+		if beast.down>0 and beast.down<33.8: _lose(beast)
+
+## The body has faded. Its zone sends another beast later, somewhere else.
+func _lose(beast):
+	for zone in zones:
+		if beast in zone.beasts: zone.lose(beast,wild_time)
+	awake.erase(beast)
+	beasts.erase(beast)
+	near.erase(beast)
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -95,7 +84,7 @@ func setup(map,new_book:Book):
 	g=map
 	book=new_book
 	timers.resize(Book.DATA.size())
-	_habitats()
+	zones=Zones.build(g)
 	for gate in g.gate_sites:
 		if not dummies.has(gate[0]): _place(gate[0],gate[1])
 

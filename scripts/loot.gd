@@ -3,17 +3,13 @@ extends Node3D
 const Items:=preload("res://scripts/items.gd")
 const REACH:=2.2
 const LIFETIME:=240.0
-const CORE_REGROWS:=600.0   # seconds before the same beast carries a core again
 var pieces:Array=[]         # [item, node, age, ground height, amount]
-var time:=0.0
 
 ## What a beast gives: its own material, more at higher realms, and a core.
 func contents(beast) -> Array:
 	var found:=[]
 	for i in 1+beast.realm/3: found.append(Items.MATERIALS[beast.species])
-	if beast.realm>0 and time>=beast.core_ready:
-		found.append(Items.CORES[beast.realm])
-		beast.core_ready=time+CORE_REGROWS
+	if beast.realm>0: found.append(Items.CORES[beast.realm])
 	return found
 
 ## Lays the pieces side by side in front of the beast, where the player sees them.
@@ -51,7 +47,6 @@ func drop(item:String,at:Vector3,amount:=1):
 
 ## Returns what was picked up in this step, as item -> amount.
 func tick(dt:float,feet:Vector3,can_take:bool) -> Dictionary:
-	time+=dt
 	var taken:={}
 	for i in range(pieces.size()-1,-1,-1):
 		var piece:Array=pieces[i]
