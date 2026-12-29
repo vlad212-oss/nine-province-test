@@ -12,6 +12,7 @@ var g                 # the map
 var book:Book
 var qi:=100.0
 var health:=5.0
+var charge:=0.0       # qi in the palm you are holding, 0 when you are not
 var meditating:=false
 var seat:=Vector3.ZERO
 var thickness:=2.0    # qi gathered per second where you sit
@@ -153,6 +154,7 @@ func _rise():
 
 func reset():
 	_rise()
+	let_go()
 	shots.clear()
 	bursts.clear()
 
@@ -170,17 +172,24 @@ func _gather(from:Vector3):
 func handle(event:InputEvent) -> bool:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			let_go()
 			book.cycle(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
 			return true
+	if event is InputEventKey and not event.pressed and event.physical_keycode==KEY_F and charge>0:
+		release()
+		return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key:int=event.physical_keycode
 		if key==KEY_F:
-			cast()
+			if book.ready==Book.PALM: gather()
+			else: cast()
 			return true
 		if key==KEY_M:
+			let_go()
 			meditate()
 			return true
 		if key>=KEY_1 and key<=KEY_9:
+			let_go()
 			book.select(key-KEY_1)
 			return true
 	return false
@@ -195,9 +204,42 @@ func say(message:String,seconds:=.7):
 	feedback=message
 	feedback_time=seconds
 
+## Holding F: qi flows into the palm until you release it.
+func gather():
+	_rise()
+	if charge>0: return
+	var least:=Book.cost(Book.PALM,max_qi())
+	if timers[Book.PALM]>0: say("Recovering")
+	elif qi<least: say("Gather more qi")
+	else:
+		charge=least
+		qi-=least
+
+func release():
+	var palm:=Book.palm(charge,max_qi())
+	charge=0
+	timers[Book.PALM]=palm.wait
+	pulse_colour=Book.SCHOOLS[0][3]
+	pulse=lerpf(.12,.36,palm.size)
+	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,g.pitch).rotated(Vector3.UP,g.yaw)
+	var from:Vector3=g.player_pos+Vector3.UP*preload("res://scripts/player_scale.gd").PALM
+	shots.append({"pos":from+dir*.6,"vel":dir*palm.speed,"skill":Book.PALM,"life":palm.life,"trail":[],"size":palm.size,"power":palm.power,"reach":palm.reach})
+
+## Something else came up: the qi flows back.
+func let_go():
+	qi=minf(max_qi(),qi+charge)
+	charge=0
+
+func _notification(what:int):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and charge>0: let_go()
+
 func cast():
 	_rise()
 	var id:int=book.ready
+	if id==Book.PALM:
+		gather()
+		if charge>0: release()
+		return
 	var row:Array=Book.DATA[id]
 	var effect:String=row[2]
 	var power:int=row[5]
@@ -276,7 +318,11 @@ func tick(dt:float):
 	if scan<=0:
 		scan=.5
 		_gather(g.player_pos)
-	qi=minf(max_qi(),qi+max_qi()*.11*dt)
+	qi=minf(max_qi()-charge,qi+max_qi()*.11*dt)
+	if charge>0:
+		var more:=minf(minf(max_qi()/Book.CHARGE_TIME*dt,qi),max_qi()-charge)
+		qi-=more
+		charge+=more
 	health=minf(max_health(),health+max_health()*.01*dt)
 	if meditating:
 		g.cultivation.gathered+=thickness*dt
@@ -319,8 +365,8 @@ func _fly(pr:Dictionary,dt:float) -> bool:
 	for k in steps:
 		var next:Vector3=pr.pos+pr.vel*dt/steps
 		for dummy in near:
-			if dummy.down<=0 and next.distance_to(dummy.centre())<row[7]:
-				_land(dummy,row,next)
+			if dummy.down<=0 and next.distance_to(dummy.centre())<pr.get("reach",row[7]):
+				_land(dummy,row,next,pr.get("power",row[5]))
 				return true
 		pr.pos=next
 		if next.y<g.height_at(next.x,next.z) or g.solid_at(next):
@@ -328,9 +374,8 @@ func _fly(pr:Dictionary,dt:float) -> bool:
 			return true
 	return pr.life<=0
 
-func _land(dummy,row:Array,at:Vector3):
+func _land(dummy,row:Array,at:Vector3,power:int):
 	var effect:String=row[2]
-	var power:int=row[5]
 	if effect in ["fan","burnfan"]: power=ceili(power*.46)
 	strike(dummy,power,effect)
 	bursts.append([at,0.0,Book.SCHOOLS[row[1]][3],1.6])
@@ -367,6 +412,7 @@ func _draw():
 	if pulse>0: draw_arc(Vector2(600,360),20+(.36-pulse)*620,0,TAU,96,Color(pulse_colour,pulse*2),4,true)
 	draw_arc(Vector2(600,360),7,0,TAU,24,Color(Fx.PALE,.8),1.5,true)
 	draw_circle(Vector2(600,360),1.6,Fx.CYAN)
+	if charge>0: Fx.charge(self,charge,max_qi(),time)
 	if hurt_flash>0: draw_rect(Rect2(5,5,1190,710),Color("ff684f",hurt_flash*2.2),false,10)
 	if feedback_time>0: Fx.text(self,feedback,Vector2(300,412),600,18,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	_draw_hud()
@@ -386,7 +432,9 @@ func _draw_dummy(dummy,camera:Camera3D):
 func _draw_hud():
 	var row:Array=Book.DATA[book.ready]
 	var wait:float=timers[book.ready]
-	Fx.text(self,"%s   ·   %s"%[row[0],"%.1f s"%wait if wait>0 else "%d qi"%row[3]],Vector2(300,594),600,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var price:="%d qi"%row[3]
+	if book.ready==Book.PALM: price="%d qi   ·   release F"%int(charge) if charge>0 else "hold F to charge"
+	Fx.text(self,"%s   ·   %s"%[row[0],"%.1f s"%wait if wait>0 else price],Vector2(300,594),600,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(66,582,180,9),Color("0b1a25cc"))
 	draw_rect(Rect2(66,582,180*qi/max_qi(),9),Color("5fd3e8"))
 	Fx.text(self,"Qi %d / %d"%[int(qi),int(max_qi())],Vector2(66,576),160,14,Fx.PALE)

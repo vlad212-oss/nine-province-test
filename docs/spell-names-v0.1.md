@@ -4,9 +4,9 @@ Names only, for now. Grouped by school; roughly easiest → hardest within each 
 Harder = smoother qi (less chunky) per the visual rule.
 
 ## Palm & Fist (unarmed qi projection)
-1. Palm Strike
-2. Qi Palm Wave
-3. Heavenly Palm
+1. Qi Palm (tap or hold)
+2. (now part of the Qi Palm)
+3. (now part of the Qi Palm)
 4. Iron Palm
 5. Cotton Palm
 6. Mountain-Splitting Palm

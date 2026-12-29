@@ -37,7 +37,7 @@ func run():
 		for item in need.get("items",{}): check(Items.LIST.has(item),"No such item "+item)
 		market.bag={"Whetstone":1}
 		market.copper=5
-		g.spellbook.book.known={1:true,2:true,3:true}
+		g.spellbook.book.known={1:true}
 		stand(town)
 		path.prepare()
 		check(path.ready_to_advance()==need.is_empty(),"Requirement ignored at realm %d"%realm)

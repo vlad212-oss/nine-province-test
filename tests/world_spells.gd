@@ -48,10 +48,10 @@ func run():
 	check(g.player_mode and m.visible,"Spell bar in player mode")
 
 	# Q stops time. Picking a row readies that spell.
-	for id in range(1,121): g.spellbook.book.known[id]=true
+	for id in g.spellbook.book.all(): g.spellbook.book.known[id]=true
 	press(KEY_Q)
 	await process_frame
-	check(g.cast_menu.visible and g.cast_menu.ids.size()==120,"Menu lists every learned spell")
+	check(g.cast_menu.visible and g.cast_menu.ids.size()==118,"Menu lists every learned spell")
 	var clock:float=g.time
 	for i in 5: await process_frame
 	check(g.time==clock,"Time stops")
@@ -61,18 +61,18 @@ func run():
 	press(KEY_ENTER)
 	await process_frame
 	await process_frame
-	check(not g.cast_menu.visible and m.book.ready==3 and m.book.slots[6]==3,"Ready and quick key from the menu")
+	check(not g.cast_menu.visible and m.book.ready==5 and m.book.slots[6]==5,"Ready and quick key from the menu")
 	check(g.time>clock,"Time runs again")
-	press(KEY_2)
-	check(m.book.ready==2,"Quick key")
+	press(KEY_1)
+	check(m.book.ready==1,"Quick key")
 	g.mouse_captured=true
 	var click:=InputEventMouseButton.new()
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
 	root.push_input(click,true)
-	check(m.shots.is_empty() and m.timers[2]==0,"A click must not cast")
+	check(m.shots.is_empty() and m.timers[1]==0,"A click must not cast")
 	press(KEY_F)
-	check(m.timers[2]>0,"F casts")
+	check(m.timers[1]>0,"F casts")
 	g.set_process(false)
 
 	# Every spell, cast at a dummy with a second one close by.
@@ -82,7 +82,7 @@ func run():
 	var stand:Vector3=dummy.spot+toward*6
 	stand.y=g.walk_height(stand.x,stand.z)
 	var attacks:=0
-	for id in range(1,121):
+	for id in m.Book.all():
 		var row:Array=m.Book.DATA[id]
 		fresh(m,stand)
 		m._gather(stand)
@@ -111,7 +111,7 @@ func run():
 			check(hurt,row[0]+" hits the dummy")
 		check(m.shots.is_empty() or row[2]=="hunt",row[0]+" shot ends")
 		check(g.overlap(Vector2(g.player_pos.x,g.player_pos.z))<=.02,row[0]+" leaves the player free")
-	print("Cast 120 spells, attacks ",attacks)
+	print("Cast 118 spells, attacks ",attacks)
 
 	# Meditating gathers qi, more of it where strong beasts live, and stops when you move.
 	fresh(m,stand)
@@ -136,10 +136,10 @@ func run():
 	# Low realms cannot learn or cast strong spells.
 	var book=g.spellbook.book
 	path.realm=0
-	book.ready=3
+	book.ready=1
 	fresh(m,stand)
 	m.cast()
-	check(m.timers[3]>0,"Starting palm at Mortal")
+	check(m.timers[1]>0,"Starting palm at Mortal")
 	for id in [25,111]:
 		path.realm=m.Book.realm_of(id)-1
 		book.ready=id
@@ -151,8 +151,45 @@ func run():
 		m.cast()
 		check(m.timers[id]>0 and book.learn(id),"Cast at the right realm")
 	for school in m.Book.SCHOOLS:
-		for id in range(school[1]+1,school[2]+1):
-			check(m.Book.realm_of(id)>=m.Book.realm_of(id-1),"Realms within a school "+str(id))
+		var ids:Array=m.Book.all(m.Book.SCHOOLS.find(school))
+		for i in range(1,ids.size()): check(m.Book.realm_of(ids[i])>=m.Book.realm_of(ids[i-1]),"Realms within a school "+str(ids[i]))
+	# The Qi Palm grows while F is held, takes the qi it shows, and grows with your realm.
+	book.ready=1
+	var full:=[]
+	for realm in [0,7]:
+		path.realm=realm
+		for hold in [0,20,60]:
+			fresh(m,stand)
+			m.qi=m.max_qi()
+			m.gather()
+			for i in hold: m.tick(.05)
+			check(is_equal_approx(m.qi+m.charge,m.max_qi()),"Qi goes into the palm")
+			full.append([m.charge/m.max_qi(),roundi(m.Book.palm(m.charge,m.max_qi()).power*m.might())])
+			var spent:float=m.charge
+			m.let_go()
+			check(m.charge==0 and spent>0 and is_equal_approx(m.qi,m.max_qi()),"Qi flows back")
+	# More qi: wider and farther. Measured on a real shot in the open air.
+	var last:=[0.0,0.0]
+	for spent in [8.0,40.0,100.0,300.0,600.0]:
+		var palm:Dictionary=m.Book.palm(spent,600 if spent>100 else 100)
+		check(palm.reach>last[0] and palm.range>last[1],"Palm does not grow with qi")
+		last=[palm.reach,palm.range]
+		fresh(m,stand+Vector3.UP*300)
+		g.pitch=.3
+		m.charge=spent
+		path.realm=7 if spent>100 else 0
+		m.release()
+		var from:Vector3=m.shots[0].pos
+		var at:=from
+		for i in 200:
+			m.tick(.02)
+			if m.shots.is_empty(): break
+			at=m.shots[0].pos
+		check(absf(at.distance_to(from)-palm.range)<1.5,"Palm range %.1f instead of %.1f"%[at.distance_to(from),palm.range])
+	g.pitch=-.06
+	print("Palm at 600 qi: ",last)
+	check(full[0][1]==18 and full[1][1]>60 and full[2][1]==200 and full[5][1]==1600,"Palm strength "+str(full))
+	path.realm=0
 	# The same spell hits harder, and you hold more, at a higher realm.
 	var dealt:=[]
 	var pools:=[]

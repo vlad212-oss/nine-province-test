@@ -1920,7 +1920,9 @@ func _key(code: Key) -> bool:
 
 func _process(delta: float) -> void:
 	magic.visible=player_mode and market.active<0 and not cultivation.visible
-	if market.active>=0 or cultivation.visible or spellbook.visible or cast_menu.visible or bag_view.visible: return
+	if market.active>=0 or cultivation.visible or spellbook.visible or cast_menu.visible or bag_view.visible:
+		magic.let_go()
+		return
 	time += delta
 	if player_mode:
 		_step_player(delta)

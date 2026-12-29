@@ -4,11 +4,22 @@ Spells work in the open world (player mode) and in the spirit arena.
 
 | Key | Action |
 |---|---|
-| F | Cast the readied spell |
+| F | Cast the readied spell. Hold it for the Qi Palm |
 | Q or Backspace | Freeze time and choose from every spell you know |
 | 1 – 9 | Ready the spell on that quick key |
 | Mouse wheel | Next or previous quick spell (open world) |
 | B | Technique archive: learn new spells |
+
+**The Qi Palm.** Everyone starts with it. A tap uses 8% of your full qi. Hold F and more qi flows in, up to all of it after two seconds, and the palm gets bigger, stronger and flies farther. It leaves when you release F. Qi keeps refilling while you hold.
+
+| Realm | Palm | Qi | Damage | Range | Width to each side |
+|---|---|---:|---:|---:|---:|
+| Mortal | Tap | 8 | 18 | 20 m | 1 m |
+| Mortal | All your qi | 100 | 200 | 60 m | 2.2 m |
+| Golden Core | All your qi | 260 | 600 | 86 m | 2.9 m |
+| Ascension | All your qi | 600 | 1,600 | 121 m | 4 m |
+
+Opening a menu, meditating or changing spells before you release gives the qi back. The numbers are in `palm()` in `scripts/spells/catalog.gd`.
 
 **The spell menu.** Nothing moves while it is open. Click a spell, or select it and press Enter, to ready it. Left and Right change school. Press 1 – 9 to put the selected spell on a quick key. The readied spell and the quick keys are saved.
 
@@ -20,11 +31,11 @@ Spells work in the open world (player mode) and in the spirit arena.
 
 ## Realms
 
-Every spell has a realm. You can learn and cast it once your cultivation reaches that realm, in the world and in trials. Locked spells are grey, with their realm in the archive (B). Spells you learned earlier stay in your book and unlock again when you get there.
+There are 118 spells, and every spell has a realm. You can learn and cast it once your cultivation reaches that realm, in the world and in trials. Locked spells are grey, with their realm in the archive (B). Spells you learned earlier stay in your book and unlock again when you get there.
 
 | Realm | Spells |
 |---|---:|
-| Mortal | 5 |
+| Mortal | 3 |
 | Body Tempering | 16 |
 | Qi Condensation | 25 |
 | Foundation Establishment | 16 |
@@ -33,6 +44,6 @@ Every spell has a realm. You can learn and cast it once your cultivation reaches
 | Mahayana | 15 |
 | Ascension | 2 |
 
-The three starting palms are always open. Within a school, later spells need a higher realm. Celestial spells start at Nascent Soul, and everyday spells end at Qi Condensation. To change this, edit `REALM_SPAN` for a school or `REALM_OF` for one spell in `scripts/spells/catalog.gd`.
+The Qi Palm is always open. Within a school, later spells need a higher realm. Celestial spells start at Nascent Soul, and everyday spells end at Qi Condensation. To change this, edit `REALM_SPAN` for a school or `REALM_OF` for one spell in `scripts/spells/catalog.gd`.
 
 **For developers.** `scripts/spells/world_magic.gd` runs casting in the open world, `cast_menu.gd` is the menu and `spell_fx.gd` holds the drawing shared with the arena. New spells only need a row in `catalog.gd`. Run `godot --headless --script tests/world_spells.gd` to check all of it.

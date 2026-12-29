@@ -133,12 +133,13 @@ func _draw():
 		var y:=LIST.position.y+(n-top)*ROW_H
 		if n==at: draw_rect(Rect2(LIST.position.x,y,LIST.size.x,ROW_H-1),Color("40392a"))
 		draw_rect(Rect2(LIST.position.x,y+5,4,ROW_H-11),Book.SCHOOLS[row[1]][3])
-		var usable:bool=book.allowed(id) and (caster==null or (caster.timers[id]<=0 and caster.qi>=row[3]))
+		var cost:=Book.cost(id,caster.max_qi() if caster!=null else 100.0)
+		var usable:bool=book.allowed(id) and (caster==null or (caster.timers[id]<=0 and caster.qi>=cost))
 		var slot:=book.slots.find(id)
 		if slot>=0: Fx.text(self,str(slot+1),Vector2(332,y+22),16,15,Fx.CYAN)
 		Fx.text(self,row[0],Vector2(354,y+22),330,18,Fx.GOLD if id==book.ready else (Fx.PALE if usable else Fx.DIM))
 		var cooling:bool=caster!=null and caster.timers[id]>0
-		Fx.text(self,"%.1f s"%caster.timers[id] if cooling else str(row[3]),Vector2(700,y+22),70,17,Fx.PALE if usable else Color("e08a72"),HORIZONTAL_ALIGNMENT_RIGHT)
+		Fx.text(self,"%.1f s"%caster.timers[id] if cooling else (str(cost)+("+" if id==Book.PALM else "")),Vector2(700,y+22),70,17,Fx.PALE if usable else Color("e08a72"),HORIZONTAL_ALIGNMENT_RIGHT)
 	if ids.size()>ROWS:
 		var part:=float(ROWS)/ids.size()
 		draw_rect(Rect2(792,LIST.position.y,5,LIST.size.y),Color("22343c"))
@@ -147,7 +148,7 @@ func _draw():
 		var row:Array=Book.DATA[ids[at]]
 		Fx.text(self,row[0],Vector2(822,172),280,24,Book.SCHOOLS[row[1]][3])
 		Fx.text(self,Book.SCHOOLS[row[1]][0],Vector2(822,200),280,15,Fx.DIM)
-		Fx.text(self,"%d qi     ·     %.1f s cooldown"%[row[3],row[4]],Vector2(822,240),280,17,Fx.PALE)
+		Fx.text(self,"8% to 100% of your qi" if ids[at]==Book.PALM else "%d qi     ·     %.1f s cooldown"%[row[3],row[4]],Vector2(822,240),280,17,Fx.PALE)
 		draw_multiline_string(ThemeDB.fallback_font,Vector2(822,282),Book.EFFECTS[row[2]],HORIZONTAL_ALIGNMENT_LEFT,280,18,-1,Fx.PALE)
 		Fx.text(self,"Realm:  "+Book.realm_name(ids[at]),Vector2(822,372),280,17,Fx.PALE if book.allowed(ids[at]) else Color("e08a72"))
 		if caster!=null: Fx.text(self,"You have %d qi"%int(caster.qi),Vector2(822,400),280,17,Fx.CYAN)
