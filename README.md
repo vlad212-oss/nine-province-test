@@ -115,6 +115,6 @@ Each column shows the same idle frame at native sprite resolution. In the world,
 | 8 | White Tiger | 150% |
 | 9 | Ironhide Boar | 160% |
 
-Mortal sheets live in `assets/sprites/`. Higher forms live in `assets/beasts/realms/<species>/<realm>.png`. The spawn zone determines each beast's realm. Base health depends on the species. Pass an optional fourth argument (0–7) to the beast constructor to preview a specific realm.
+Mortal sheets live in `assets/sprites/`. Higher forms live in `assets/beasts/realms/<species>/<realm>.png`. The spawn zone determines each beast's realm. Mortal health depends on the species: 144 for deer and boars, 420 for pythons and tigers and 268 for the rest. Pass an optional fourth argument (0–7) to the beast constructor to preview a specific realm.
 
 To regenerate all 63 higher sheets from the Mortal artwork, run `godot --headless -s tests/bake_beast_realms.gd`. This replaces those sheets. Reimport and run `godot --headless -s tests/beast_realms.gd` to verify them.
