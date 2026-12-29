@@ -10,6 +10,7 @@ const MID=Vector2(600,343)
 const FIGURE=preload("res://assets/characters/straw_hat_wanderer.png")
 const SpiritPlane=preload("res://scripts/cultivation/spirit_plane.gd")
 var spellbook:Control
+var cast_menu:Control
 var fight:SpiritPlane
 enum Mode { READY, PLAY, LOST, VISION, WON, CHALLENGE, FIGHT }
 
@@ -144,7 +145,7 @@ func handle(event:InputEvent):
 		trial.key(code,event.pressed)
 
 func _process(delta:float):
-	if not visible or (spellbook!=null and spellbook.visible): return
+	if not visible or (spellbook!=null and spellbook.visible) or (cast_menu!=null and cast_menu.visible): return
 	clock+=delta
 	if mode==Mode.PLAY:
 		trial.tick(minf(delta,.08))
@@ -199,10 +200,8 @@ func _draw():
 		text_at("The spiritual plane opens",186,36,GOLD)
 		text_at(SpiritPlane.NAMES[fight.tier] if major else "Restless shades",263,34,RED)
 		text_at("WASD   Move      Mouse   Aim      Shift   Sprint      Space   Jump",352,22)
-		var slots:=PackedStringArray()
-		for i in 3: slots.append("%d   %s"%[i+1,fight.book.DATA[fight.book.slots[i]][0]])
-		text_at("      ".join(slots),402,17)
-		text_at("B   Learn and equip spells      Left click or F   Cast",440,21)
+		text_at("Click or F   Cast      1 – 9   Quick spells      Q   Freeze time and choose",402,20)
+		text_at("Ready:   "+fight.book.DATA[fight.book.ready][0]+"          B   Learn spells",440,20,GOLD)
 		text_at("Enter   Cross the veil          Esc   Retreat",609,24,JADE)
 		return
 	if mode==Mode.FIGHT:

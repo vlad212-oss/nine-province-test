@@ -43,7 +43,7 @@ func run():
 	root.push_input(click,true)
 	await process_frame
 	await process_frame
-	var ok:bool=f.height>0 and f.camera.position.y>initial.y and f.skill==2 and f.qi<85 and f.yaw< -PI/2
+	var ok:bool=f.height>0 and f.camera.position.y>initial.y and f.book.ready==2 and f.qi<85 and f.yaw< -PI/2
 	var frozen:float=f.time
 	press(KEY_B)
 	await process_frame

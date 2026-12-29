@@ -31,7 +31,7 @@ func run():
 	var copy:=Menu.Book.new()
 	copy.file=PATH
 	copy.restore()
-	check(copy.slots==[16,2,3] and copy.known.size()==4,"Single learn and reload")
+	check(copy.slots==[16,2,3,0,0,0,0,0,0] and copy.ready==16 and copy.known.size()==4,"Single learn and reload")
 	key(menu,KEY_L)
 	for i in 14:
 		key(menu,KEY_RIGHT)
@@ -72,10 +72,9 @@ func run():
 		count+=1
 	# The red frame means a real hit, and hit tints fade on bound enemies.
 	f.hurt_flash=0
-	f.book.slots=[5,2,3]   # not saved, so the reload check below still holds
+	f.book.ready=5   # not saved, so the reload check below still holds
 	f.timers[5]=0
 	f.qi=100
-	f.skill=1
 	f.foes[0].hp=1000
 	f.cast()
 	for i in 90:
@@ -93,7 +92,16 @@ func run():
 	copy.restore()
 	check(copy.known.size()==120 and copy.slots[0]==120,"Full book reload")
 	key(menu,KEY_R)
-	check(menu.book.slots==[1,2,3],"Reset")
+	check(menu.book.slots==[1,2,3,0,0,0,0,0,0] and menu.book.ready==1,"Reset")
+	# A save from before the nine quick keys keeps its three spells.
+	var old:=ConfigFile.new()
+	old.set_value("spells","known",[1,2,3,16,70])
+	old.set_value("spells","slots",[70,16,3])
+	old.save(PATH)
+	var migrated:=Menu.Book.new()
+	migrated.file=PATH
+	migrated.restore()
+	check(migrated.slots==[70,16,3,0,0,0,0,0,0] and migrated.ready==70,"Old save")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	print(count," casts and ",effects.size()," effects")
 	quit(1 if failed else 0)

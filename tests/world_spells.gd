@@ -1,0 +1,133 @@
+extends SceneTree
+## Casting in the open world, the time-stop menu and the training dummies.
+const PATH:="user://world_spells_test_only.cfg"
+var failed:=false
+var g
+
+func _initialize():
+	run.call_deferred()
+
+func check(ok:bool,what:String):
+	if ok: return
+	failed=true
+	print("FAILED: ",what)
+
+func press(code:int):
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)
+
+func fresh(m,at:Vector3):
+	m.reset()
+	m.qi=100
+	m.health=3
+	m.timers.fill(0)
+	for value in ["guard","mirror","rebirth","boost","slow","haste","decoy_time"]: m.set(value,0.0)
+	g.player_pos=at
+	g.on_ground=true
+
+func run():
+	g=load("res://main.tscn").instantiate()
+	if FileAccess.file_exists(PATH): DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	g.spellbook.book.file=PATH
+	g.cultivation.save_path="user://world_spells_test_path.cfg"
+	root.add_child(g)
+	await process_frame
+	var m=g.magic
+	print("Towns with training dummies ",m.dummies.size())
+	check(m.dummies.size()>=170,"Training dummies missing")
+	for ti in m.dummies:
+		for dummy in m.dummies[ti]:
+			check(g._river_distance(dummy.spot.x,dummy.spot.z)>=30,"Dummy in water")
+	press(KEY_TAB)
+	await process_frame
+	check(g.player_mode and m.visible,"Spell bar in player mode")
+
+	# Q stops time. Picking a row readies that spell.
+	for id in range(1,121): g.spellbook.book.known[id]=true
+	press(KEY_Q)
+	await process_frame
+	check(g.cast_menu.visible and g.cast_menu.ids.size()==120,"Menu lists every learned spell")
+	var clock:float=g.time
+	for i in 5: await process_frame
+	check(g.time==clock,"Time stops")
+	press(KEY_DOWN)
+	press(KEY_DOWN)
+	press(KEY_7)
+	press(KEY_ENTER)
+	await process_frame
+	await process_frame
+	check(not g.cast_menu.visible and m.book.ready==3 and m.book.slots[6]==3,"Ready and quick key from the menu")
+	check(g.time>clock,"Time runs again")
+	press(KEY_2)
+	check(m.book.ready==2,"Quick key")
+	g.set_process(false)
+
+	# Every spell, cast at a dummy with a second one close by.
+	var ti:int=m.dummies.keys()[0]
+	var dummy=m.dummies[ti][0]
+	var toward:=Vector3(sin(dummy.facing),0,cos(dummy.facing))
+	var stand:Vector3=dummy.spot+toward*6
+	stand.y=g.walk_height(stand.x,stand.z)
+	var attacks:=0
+	for id in range(1,121):
+		var row:Array=m.Book.DATA[id]
+		fresh(m,stand)
+		m._gather(stand)
+		for d in m.near:
+			d.hp=d.FULL
+			for value in ["down","bound","mark","burn","poison"]: d.set(value,0.0)
+		g.yaw=atan2(toward.x,toward.z)
+		g.pitch=-.06
+		m.book.ready=id
+		if row[2]=="focus": m.qi=40
+		m.cast()
+		check(m.timers[id]>0,row[0]+" cooldown")
+		var flying:bool=not m.shots.is_empty()
+		var nova:bool=row[2] in ["nova","burnnova","frostnova","roots","purge","bloom","sacrifice"]
+		if row[2]=="focus": check(m.qi>=75,row[0]+" qi")
+		if row[2]=="heal": check(m.health>=4,row[0]+" heal")
+		if row[2]=="leap": check(not g.on_ground and g.player_vel_y>8,row[0]+" leap")
+		if row[2] in ["blink","phase"]: check(g.player_pos.distance_to(stand)>3,row[0]+" moved")
+		if row[2]=="haste": check(m.haste>0,row[0]+" haste")
+		var hurt:bool=nova and dummy.hp<dummy.FULL
+		for i in 90:
+			m.tick(.02)
+			if dummy.hp<dummy.FULL or dummy.down>0: hurt=true
+		if flying or nova:
+			attacks+=1
+			check(hurt,row[0]+" hits the dummy")
+		check(m.shots.is_empty() or row[2]=="hunt",row[0]+" shot ends")
+		check(g.overlap(Vector2(g.player_pos.x,g.player_pos.z))<=.02,row[0]+" leaves the player free")
+	print("Cast 120 spells, attacks ",attacks)
+
+	# Blinks never end inside anything, in towns full of houses.
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=4
+	var clipped:=0
+	for i in 1500:
+		var t:Array=g.Towns.TOWNS[i%180]
+		var p:Vector2=g.push_out(Vector2(t[4],t[5])+Vector2.from_angle(rng.randf()*TAU)*rng.randf()*g.TIER_FOOTPRINT[t[2]]*.5)
+		if g.overlap(p)>.02: continue
+		g.player_pos=Vector3(p.x,g.walk_height(p.x,p.y),p.y)
+		m._blink(Vector2.from_angle(rng.randf()*TAU),67,i%2==0)
+		if g.overlap(Vector2(g.player_pos.x,g.player_pos.z))>.02: clipped+=1
+	print("Blinks ending inside something ",clipped)
+	check(clipped==0,"Blink into a wall")
+
+	# A wall stops a shot.
+	var site:Transform3D=g.market.sites[0][1]
+	var front:Vector3=g.market.sites[0][2]
+	fresh(m,Vector3(front.x,g.walk_height(front.x,front.z),front.z))
+	var into:=site.origin-front
+	g.yaw=atan2(-into.x,-into.z)
+	g.pitch=0
+	m.book.ready=1
+	m.cast()
+	for i in 20: m.tick(.02)
+	check(m.shots.is_empty(),"Shot passes through a shop")
+	for file in [PATH]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	print("Open-world spells ","FAILED" if failed else "passed")
+	quit(1 if failed else 0)
