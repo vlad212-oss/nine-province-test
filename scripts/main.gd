@@ -1,8 +1,8 @@
 extends Node
 ## Nine Provinces Playground v0.2.13
 ## Daggerfall-style 2.5D pixel test, reskinned with the asset pack to
-## match browser space v0.2.13: dusk grade, glowing lanterns, banded sky
-## with no panorama image, plaster houses with lattice windows and tiled
+## match browser space v0.2.13: dusk grade, glowing lanterns, layered dusk sky
+## with a ridge panorama, plaster houses with lattice windows and tiled
 ## gabled roofs, billboard sprite props/trees/characters, banners.
 ## The mortal world renders chunky at 400x240 (1.5x Daggerfall's 320x200
 ## pixel count) in a SubViewport, while qi skills draw smooth on a
@@ -18,6 +18,10 @@ const ENTER_HINT := "Press any key or click to enter Greenstream."
 const A := "res://assets/"
 const PLAYER_RADIUS := 0.4
 const CHARACTER_RADIUS := 0.5
+
+# The editor can preview all four settlement ranks on the same road plan.
+@export_enum("Small", "Medium", "Big", "Main") var settlement_rank := 0
+const HALL := Vector3(-10,0,-24.4)
 
 var world: Node3D
 var camera: Camera3D
@@ -63,6 +67,7 @@ func _ready() -> void:
 	_build_viewport()
 	_build_world()
 	_build_town()
+	_build_fortifications()
 	_build_nature()
 	_build_characters()
 	_build_title()
@@ -98,18 +103,11 @@ func _build_viewport() -> void:
 	world.add_child(sun)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
-	# Banded dusk sky (gradient bands + sun disc), world-anchored.
-	# No panorama image in the skybox.
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.10, 0.14, 0.24)
-	sky_mat.sky_horizon_color = Color(0.42, 0.36, 0.34)
-	sky_mat.sky_curve = 0.14
-	sky_mat.sky_energy_multiplier = 0.85
-	sky_mat.ground_bottom_color = Color(0.08, 0.09, 0.10)
-	sky_mat.ground_horizon_color = Color(0.30, 0.27, 0.26)
-	sky_mat.ground_curve = 0.08
-	sky_mat.sun_angle_max = 12.0
-	sky_mat.sun_curve = 0.06
+	# Fixed dusk panorama, including the distant ridges and stars.
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = preload("res://assets/settlements/dusk.png")
+	sky_mat.filter = false
+	e.fog_sky_affect = 0.19
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	e.background_mode = Environment.BG_SKY
@@ -127,7 +125,7 @@ func _build_viewport() -> void:
 	e.adjustment_saturation = 0.92
 	env.environment = e
 	world.add_child(env)
-	_build_stars()
+
 
 # ---------- materials / textures ----------
 
@@ -176,19 +174,6 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, rot_y := 0
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation.y = rot_y
-	parent.add_child(mi)
-	return mi
-
-func _cone(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.0
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 7
-	mesh.material = mat
-	mi.mesh = mesh
-	mi.position = pos
 	parent.add_child(mi)
 	return mi
 
@@ -248,32 +233,59 @@ func _radial_glow_texture() -> Texture2D:
 	_glow_texture = ImageTexture.create_from_image(img)
 	return _glow_texture
 
-## Faint stars fixed on a world dome; they do not turn with the player.
-func _build_stars() -> void:
-	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.9, 0.93, 1.0, 0.85))
-	var tex := ImageTexture.create_from_image(img)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 41
-	for i in 140:
-		var az := rng.randf() * TAU
-		var el := rng.randf_range(0.28, 1.35)
-		var star := Sprite3D.new()
-		star.texture = tex
-		star.pixel_size = rng.randf_range(0.10, 0.22)
-		star.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		star.shaded = false
-		star.modulate = Color(1, 1, 1, rng.randf_range(0.35, 0.8))
-		star.position = Vector3(cos(az) * cos(el), sin(el), sin(az) * cos(el)) * 225.0
-		world.add_child(star)
+const KIT := "res://assets/settlements/"
 
-## Lantern sprite + warm halo + ground light pool + gentle flicker.
+func _piece(kind: String, pos: Vector3, angle := 0.0, span := 1.0) -> MeshInstance3D:
+	var scene := load(KIT + kind + ".tscn") as PackedScene
+	var piece := scene.instantiate() as MeshInstance3D
+	piece.position = pos
+	piece.rotation.y = angle
+	piece.scale.x = span
+	world.add_child(piece)
+	# Claude's movement and projectile tests use world-space boxes.
+	for local_box in piece.get("bounds"):
+		colliders.append(piece.transform * (local_box as AABB))
+	return piece
+
+func _build_fortifications() -> void:
+	var kit: String = ["Palisade", "Town", "Citadel", "Citadel"][settlement_rank]
+	if settlement_rank == 3:
+		_piece("CityPavilion", HALL)
+	if settlement_rank > 0:
+		_piece(kit+"Gate", Vector3(0,0,24))
+	_piece("Pagoda", Vector3(10,0,-25))
+	for side in [-1,1]:
+		var x: float = 30.0 * side
+		_piece(kit+"Corner", Vector3(x,0,-30), 0.0 if side < 0 else -PI/2)
+		_piece(kit+"Corner", Vector3(x,0,24), PI/2 if side < 0 else PI)
+		for j in 4:
+			var wx: float = side*(6.0+6.0*j)
+			_piece(kit+"Wall", Vector3(wx,0,-30))
+			_piece(kit+"Wall", Vector3(wx,0,24))
+		for z in [-24,-18,-12]:
+			_piece(kit+"Wall", Vector3(x,0,z), PI/2)
+		_piece(kit+"Wall", Vector3(x,0,-5), PI/2, 8.0/6.0)
+		_piece(kit+"Gate", Vector3(x,0,2), PI/2)
+		for j in 3:
+			_piece(kit+"Wall", Vector3(x,0,5+(j+.5)*16.0/3.0), PI/2, 8.0/9.0)
+	_piece(kit+"Gate", Vector3(0,0,-30))
+
+## Lantern mesh + warm halo + ground light pool + gentle flicker.
 ## Real OmniLights only where with_light, to keep the light count sane;
 ## every lantern gets the emissive halo/pool, depth-tested in 3D.
 func _lantern(path: String, pos: Vector3, height: float, flip := false,
-		with_light := false, head_frac := 0.82) -> void:
-	_sprite(world, path, pos, height, flip, 0.32)
-	var head := pos + Vector3(0, height * head_frac, 0)
+		with_light := false, head_frac := 0.79) -> void:
+	var stone := path.contains("stone")
+	var kind := "StoneLamp" if stone else ("Scarlet" if path.contains("red") else "Amber")
+	var lamp := (load(KIT + kind + ".tscn") as PackedScene).instantiate() as Node3D
+	var factor := height / (1.9 if stone else 3.3)
+	lamp.position = pos
+	lamp.scale = Vector3.ONE * factor
+	lamp.rotation.y = PI if flip else 0.0
+	world.add_child(lamp)
+	_circle_collider(pos.x,pos.z,0.32)
+	var offset := 0.0 if stone else (0.58 * factor * (-1 if flip else 1))
+	var head := pos + Vector3(offset, height * head_frac, 0)
 	var halo := Sprite3D.new()
 	halo.texture = _radial_glow_texture()
 	halo.pixel_size = 2.6 / 64.0
@@ -350,7 +362,7 @@ func _build_world() -> void:
 		world.add_child(field)
 	var road_ew := MeshInstance3D.new()
 	var p2 := PlaneMesh.new()
-	p2.size = Vector2(54, 5)
+	p2.size = Vector2(76, 5)
 	p2.material = _asset_mat("ground/packed_earth.png", Vector2(20, 2), Vector2(0, 0.5))
 	road_ew.mesh = p2
 	road_ew.position = Vector3(0, 0.03, 2)
@@ -363,19 +375,14 @@ func _build_world() -> void:
 	square.mesh = p3
 	square.position = Vector3(0, 0.06, 0.5)
 	world.add_child(square)
-	# distant mountains (cones) ringing the horizon
-	var mmat := _mat(Color(0.24, 0.30, 0.36))
-	var smat := _mat(Color(0.62, 0.66, 0.72))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for i in 14:
-		var ang := TAU * float(i) / 14.0 + rng.randf_range(-0.1, 0.1)
-		var dist := rng.randf_range(82.0, 102.0)
-		var h := rng.randf_range(16.0, 30.0)
-		var p := Vector3(sin(ang) * dist, h * 0.5 - 1.0, cos(ang) * dist)
-		_cone(world, p, rng.randf_range(16.0, 26.0), h, mmat)
-		_cone(world, p + Vector3(0, h * 0.38, 0), 5.0, h * 0.28, smat)
+
 ## Trees, bushes and rocks. Runs after _build_town so it can keep clear of houses.
+func _crowded(x: float, z: float, radius: float) -> bool:
+	for c in circle_colliders:
+		if Vector2(c.x,c.y).distance_to(Vector2(x,z)) < c.z+radius:
+			return true
+	return false
+
 func _build_nature() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -396,17 +403,19 @@ func _build_nature() -> void:
 			continue
 		if absf(x) < 27.0 and absf(z) < 25.0 and rng.randf() < 0.68:
 			continue
-		if _near_building(x, z, 2.5):
+		if _near_building(x, z, 2.5) or _crowded(x,z,.55):
 			continue
 		_sprite(world, tree_kinds[i % tree_kinds.size()], Vector3(x, 0, z),
 			rng.randf_range(5.0, 7.0), i % 2 == 0, 0.45)
 	for spot in [Vector3(-21, 0, -20), Vector3(21, 0, -18), Vector3(-23, 0, 11),
-			Vector3(23, 0, 17), Vector3(-19, 0, -26), Vector3(19, 0, 24)]:
+			Vector3(23, 0, 17), Vector3(-19, 0, -26), Vector3(20, 0, 20)]:
 		for j in 4:
-			_sprite(world, "nature/bamboo.png",
-				spot + Vector3(rng.randf_range(-1.2, 1.2), 0, rng.randf_range(-1.2, 1.2)),
+			var p: Vector3 = spot + Vector3(rng.randf_range(-1.2, 1.2), 0, rng.randf_range(-1.2, 1.2))
+			if _near_building(p.x,p.z,.7) or _crowded(p.x,p.z,.33):
+				continue
+			_sprite(world, "nature/bamboo.png", p,
 				rng.randf_range(4.0, 5.2), j % 2 == 0, 0.30)
-	for spot in [Vector3(-8.5, 0, 23), Vector3(8.5, 0, 23), Vector3(18, 0, -7),
+	for spot in [Vector3(-13.8, 0, 20.6), Vector3(13.8, 0, 20.6), Vector3(18, 0, -7),
 			Vector3(-14.2, 0, 7.6)]:
 		_sprite(world, "nature/cherry_blossom_tree.png", spot, 5.6, false, 0.45)
 	for i in 26:
@@ -414,13 +423,13 @@ func _build_nature() -> void:
 		var z := rng.randf_range(-40.0, 40.0)
 		if absf(x) < 5.0 or absf(z - 2.0) < 4.5:
 			continue
-		if _near_building(x, z, 1.0):
+		if _near_building(x, z, 1.0) or _crowded(x,z,.65):
 			continue
 		var bush: String = ["nature/green_bush.png", "nature/red_flower_bush.png",
 			"nature/white_flowers.png"][i % 3]
 		_sprite(world, bush, Vector3(x, 0, z), rng.randf_range(0.8, 1.25), i % 2 == 0)
-	for spot in [Vector3(-26, 0, -6), Vector3(27, 0, 4), Vector3(-17, 0, 26),
-			Vector3(18, 0, -27), Vector3(30, 0, -20)]:
+	for spot in [Vector3(-26, 0, -6), Vector3(24, 0, 8), Vector3(-17, 0, 28),
+			Vector3(18, 0, -27), Vector3(27, 0, -20)]:
 		_sprite(world, "nature/rock_formation.png", spot, 2.6, false, 1.0)
 
 ## Closed 3D house: plaster walls, cropped door/window panels flush on the
@@ -535,32 +544,33 @@ func _build_town() -> void:
 	_lantern("props/red_lantern.png", Vector3(-14.1, 0, -2.6), 3.1, true, true)
 	# village gate to the south: 3D posts + tiled roof, walk through it
 	var wood_mat := _asset_mat("walls/dark_wood.png", Vector2(1, 4))
-	for sx in [-3.4, 3.4]:
-		_box(world, Vector3(sx, 2.6, 24), Vector3(0.7, 5.2, 0.7), wood_mat)
-		_collider(sx, 24, 0.8, 0.8, 5.2)
-	_box(world, Vector3(0, 4.55, 24), Vector3(8.2, 0.45, 0.8), wood_mat)
-	var gate_roof := _asset_mat("roofs/blue_roof_surface.png", Vector2(7, 2))
-	var g1 := _box(world, Vector3(0, 5.55, 23.35), Vector3(9.6, 0.16, 1.9), gate_roof)
-	g1.rotation.x = -0.62
-	var g2 := _box(world, Vector3(0, 5.55, 24.65), Vector3(9.6, 0.16, 1.9), gate_roof)
-	g2.rotation.x = 0.62
-	_box(world, Vector3(0, 6.05, 24), Vector3(9.7, 0.22, 0.45), wood_mat)
-	# gate banner hanging in the middle (fixed quad, double-sided)
-	# billboard banner + sign so both read correctly from either side
-	_sprite(world, "banners/gate_banner.png", Vector3(0, 1.85, 24), 2.65)
-	for side in [-0.5, 0.5]:
-		var gate_label := Label3D.new()
-		gate_label.text = "GREENSTREAM"
-		gate_label.font_size = 64
-		gate_label.pixel_size = 0.009
-		gate_label.modulate = Color(0.95, 0.88, 0.7)
-		gate_label.outline_size = 10
-		gate_label.outline_modulate = Color(0.15, 0.12, 0.08)
-		gate_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		gate_label.position = Vector3(0, 4.55, 24.0 + side)
-		world.add_child(gate_label)
-	_lantern("props/stone_lantern.png", Vector3(-4.6, 0, 22.6), 1.9, false, true, 0.62)
-	_lantern("props/stone_lantern.png", Vector3(4.6, 0, 22.6), 1.9, true, true, 0.62)
+	if settlement_rank == 0:
+		for sx in [-3.4, 3.4]:
+			_box(world, Vector3(sx, 2.6, 24), Vector3(0.7, 5.2, 0.7), wood_mat)
+			_collider(sx, 24, 0.8, 0.8, 5.2)
+		_box(world, Vector3(0, 4.55, 24), Vector3(8.2, 0.45, 0.8), wood_mat)
+		var gate_roof := _asset_mat("roofs/blue_roof_surface.png", Vector2(7, 2))
+		var g1 := _box(world, Vector3(0, 5.55, 23.35), Vector3(9.6, 0.16, 1.9), gate_roof)
+		g1.rotation.x = -0.62
+		var g2 := _box(world, Vector3(0, 5.55, 24.65), Vector3(9.6, 0.16, 1.9), gate_roof)
+		g2.rotation.x = 0.62
+		_box(world, Vector3(0, 6.05, 24), Vector3(9.7, 0.22, 0.45), wood_mat)
+		# gate banner hanging in the middle (fixed quad, double-sided)
+		# billboard banner + sign so both read correctly from either side
+		_sprite(world, "banners/gate_banner.png", Vector3(0, 1.85, 24), 2.65)
+		for side in [-0.5, 0.5]:
+			var gate_label := Label3D.new()
+			gate_label.text = "GREENSTREAM"
+			gate_label.font_size = 64
+			gate_label.pixel_size = 0.009
+			gate_label.modulate = Color(0.95, 0.88, 0.7)
+			gate_label.outline_size = 10
+			gate_label.outline_modulate = Color(0.15, 0.12, 0.08)
+			gate_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+			gate_label.position = Vector3(0, 4.55, 24.0 + side)
+			world.add_child(gate_label)
+	_lantern("props/stone_lantern.png", Vector3(-4.6, 0, 21.7), 1.9, false, true, 0.62)
+	_lantern("props/stone_lantern.png", Vector3(4.6, 0, 21.7), 1.9, true, true, 0.62)
 	# well in the square
 	_sprite(world, "props/water_well.png", Vector3(-4.5, 0, 5.5), 2.5)
 	_collider(-4.5, 5.5, 2.0, 2.0, 2.5)
@@ -575,10 +585,10 @@ func _build_town() -> void:
 	_sprite(world, "props/sack_left.png", Vector3(8.9, 0, -3.4), 0.62, false, 0.4)
 	_sprite(world, "props/sack_right.png", Vector3(12.5, 0, -3.4), 0.62, false, 0.4)
 	# crates, barrels, sacks, drying rack around the houses
-	_sprite(world, "props/crate_stack_wide.png", Vector3(-6.0, 0, -11.5), 1.45, true, 0.8)
-	_sprite(world, "props/crate_stack.png", Vector3(6.1, 0, -12.2), 1.5, false, 0.8)
+	_sprite(world, "props/crate_stack_wide.png", Vector3(-5.3, 0, -11.9), 1.45, true, 0.8)
+	_sprite(world, "props/crate_stack.png", Vector3(5.3, 0, -12.7), 1.5, false, 0.8)
 	_sprite(world, "props/barrel.png", Vector3(-6.2, 0, 12.6), 0.95, false, 0.45)
-	_sprite(world, "props/sack_left.png", Vector3(-5.5, 0, 12.9), 0.62, false, 0.4)
+	_sprite(world, "props/sack_left.png", Vector3(-5.1, 0, 12.9), 0.62, false, 0.4)
 	_sprite(world, "props/drying_rack.png", Vector3(12.6, 0, -5.5), 2.2, false, 0.7)
 	_lantern("props/stone_lantern.png", Vector3(-5.6, 0, -4.4), 1.9, false, true, 0.62)
 	_sprite(world, "props/table_and_bench.png", Vector3(6.8, 0, 12.8), 1.35, true, 0.9)
@@ -590,9 +600,9 @@ func _build_town() -> void:
 		# Pole only below the cloth, so it doesn't cut through the banner.
 		_box(world, p + Vector3(0, 0.4, 0), Vector3(0.16, 0.8, 0.16), wood_mat)
 		_sprite(world, spot[1], p + Vector3(0, 0.55, 0), 2.85, false, 0.3)
-	# lanterns along the road (sprite includes its pole)
+	# lanterns along the road (mesh includes its pole)
 	for i in 6:
-		var z := -18.0 + float(i) * 7.5
+		var z: float = [-18.0,-10.5,-3.0,7.4,12.0,19.5][i]
 		var path := "props/red_lantern.png" if i % 2 == 0 else "props/yellow_lantern.png"
 		# Real light on alternating pairs; halo + pool on every lantern.
 		_lantern(path, Vector3(-3.7, 0, z), 3.3, false, i % 2 == 0)
@@ -836,8 +846,15 @@ func _update_player(delta: float) -> void:
 		on_ground = false
 	player_vel_y -= 14.0 * delta
 	player_pos.y += player_vel_y * delta
-	if player_pos.y <= 1.7:
-		player_pos.y = 1.7
+	var floor_eye := 1.7
+	if settlement_rank == 3:
+		var hall_offset := (player_pos-HALL).abs()
+		var edge := maxf(hall_offset.x,hall_offset.z)
+		for step in 3:
+			if edge < 3.9 - .22*step:
+				floor_eye += .12
+	if player_pos.y <= floor_eye:
+		player_pos.y = floor_eye
 		player_vel_y = 0.0
 		on_ground = true
 	# keep in town bounds

@@ -19,8 +19,7 @@ outside the chunkiness it goes.
   against it.
 - Lanterns glow: warm halo + ground light pool on every lantern, real
   flickering OmniLights on alternating road pairs, teahouse and gate.
-- Sky: banded dusk gradient with fixed-direction sun and faint stars,
-  world-anchored. The panorama image is gone from the skybox.
+- Sky: a world-anchored dusk panorama with four ridges, distant temples and stars.
 - 60 FPS cap with an FPS counter (F2 toggles it).
 - Collision push-out on trees, bamboo, barrels, crates, sacks, tables,
   drying rack, banner/training posts, lanterns and the characters —
@@ -96,3 +95,30 @@ frames to `/tmp` (`np-title.png`, `np-town.png`, `np-town2.png`,
 `np-fallen.png`, `np-respawn.png`).
 
 Art: the Nine Provinces asset pack.
+
+## Settlement art and layout
+
+Open main.tscn, select Main and set **Settlement Rank** in the Inspector before running.
+These are variations of the same Greenstream test map. Small is the default.
+
+| Rank | Fortifications | Landmark |
+| --- | --- | --- |
+| Small | Timber palisade with original south gate | Five-tier pagoda |
+| Medium | Crenellated masonry | Five-tier pagoda |
+| Big | Tall stone ramparts with double-tier towers | Five-tier pagoda |
+| Main | Same as Big | Pagoda and open audience pavilion |
+
+From spawn, head north past the practice targets. The pagoda is east of the road.
+In Main, the pavilion is west of it, at X -10, Z -24.4. Enter from any side.
+The pagoda and towers are exterior models. The pavilion has a walkable raised floor.
+
+The scenes in assets/settlements/ share a cached mesh per design. Straight sections
+and gates occupy 6 m along local X. Place corner origins on the intersection with
+arms extending 3 m in +X and +Z. Rotate in quarter turns. Corner pieces include a
+tower. Use the separate tower scenes for intermediate watch posts.
+The playground registers footprint boxes via _piece() for its custom movement.
+Standalone pieces create StaticBody3D blockers on entering the running scene.
+The floor steps and lamp flicker are provided by the playground controller.
+
+After importing, run `godot --headless --script res://tests/settlements.gd`
+to check gateways, prop clearance and pavilion aisles in all four ranks.
