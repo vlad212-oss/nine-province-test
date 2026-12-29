@@ -4,11 +4,12 @@ const PLASTER = preload("res://assets/walls/plaster_wall.png")
 const RED_TILE = preload("res://assets/roofs/red_roof_surface.png")
 
 func build(kind:String, region:int, rank:int) -> ArrayMesh:
-	biome = region
+	biome = 0 if kind=="shop" else region
 	tier = rank
 	turn = 0.0
 	bounds = []
 	match kind:
+		"shop": storefront(region)
 		"stall": stall()
 		"farhouse","farinn","farrampart","fartower": silhouette(kind.trim_prefix("far"))
 		"house","inn": house(kind=="inn")
@@ -113,3 +114,54 @@ func silhouette(kind:String):
 		var h:float = [5.9,8.4,14.5][tier]
 		box(Vector3(0,h*.5,0),Vector3(3+tier,h,3+tier),BEAM)
 		box(Vector3(0,h,0),Vector3(4+tier,.65,4+tier),SLATE)
+
+func storefront(id:int):
+	house(false)
+	var cloth:=Color(preload("res://scripts/market.gd").TRADES[id][1])
+	box(Vector3(0,3.83,3.11),Vector3(3.35,.67,.16),DARK)
+	for y in [3.51,4.14]: box(Vector3(0,y,3.20),Vector3(3.34,.04,.05),GOLD)
+	for side in [-1,1]:
+		box(Vector3(side*2.88,1.51,4.03),Vector3(.14,3.02,.14),BEAM)
+		box(Vector3(side*1.86,.47,3.55),Vector3(1.7,.94,.75),Color.WHITE,WOOD)
+	for i in 10:
+		var x:float=-3+i*.6
+		var tint:=cloth if i%2==0 else cloth.lightened(.19)
+		face(Vector3(x,3.29,2.6),Vector3(x+.6,3.29,2.6),Vector3(x+.6,2.98,4.2),Vector3(x,2.98,4.2),tint)
+		box(Vector3(x+.3,2.85,4.18),Vector3(.6,.27,.055),tint)
+		box(Vector3(x+.3,2.73,4.21),Vector3(.59,.04,.02),GOLD)
+	match id:
+		0:
+			box(Vector3(-2,3.6,.6),Vector3(.87,5.6,.87),Color.WHITE,STONE)
+			box(Vector3(-1.85,1.15,3.55),Vector3(1.48,.46,.74),SLATE)
+			box(Vector3(-1.85,1.41,3.55),Vector3(1.26,.09,.63),Color("ff6824"),null,true)
+			box(Vector3(1.82,1.12,3.54),Vector3(.55,.41,.42),SLATE)
+			box(Vector3(1.82,1.38,3.54),Vector3(1.22,.19,.45),DARK)
+		1,6:
+			box(Vector3(1.85,2.4,3.51),Vector3(1.96,.07,.07),BEAM)
+			for i in 4:
+				var x:=1.22+i*.42
+				if id==1:
+					box(Vector3(x,1.81,3.52),Vector3(.38,1.17,.11),[cloth,IVORY,BEAM,SLATE][i])
+				else:
+					box(Vector3(x,1.68,3.52),Vector3(.044,1.47,.05),GOLD)
+					box(Vector3(x,2.32,3.52),Vector3(.12,.25,.06),IVORY)
+		2,9:
+			for side in [-1,1]:
+				box(Vector3(side*1.84,1.2,3.56),Vector3(1.24,.49,.59),BEAM)
+				for k in [-1,0,1]:
+					box(Vector3(side*1.84+k*.42,1.21,3.57),Vector3(.09,.53,.62),GOLD if id==2 else Color("69e2af"))
+		5,11:
+			for i in 5:
+				box(Vector3(-1.82,1+i*.12,3.51),Vector3(1.1,.11,.5),IVORY if i%2 else cloth)
+				drum(Vector3(1.29+i*.28,.95,3.56),.12,.12,.58,IVORY if id==5 else BEAM,6)
+		10:
+			for x in [-2,-1.25,1.25,2]:
+				drum(Vector3(x,1.95,3.79),.23,.23,.54,Color("ff6131"),8,true)
+				box(Vector3(x,2.69,3.79),Vector3(.03,.44,.03),DARK)
+		_:
+			for side in [-1,1]:
+				for i in 3:
+					var p:=Vector3(side*1.86+(i-1)*.49,.95,3.52)
+					var h:float={3:.46,4:.26,7:.64,8:.15}[id]
+					drum(p,.15,.23,h*.6,cloth,8)
+					drum(p+Vector3.UP*h*.6,.23,.11,h*.4,IVORY if id==8 else cloth,8)

@@ -48,6 +48,7 @@ const RIVERS := [
 	[Vector2(-11900, 850), Vector2(-10250, 200), Vector2(-8850, -650)], # Xisha dry riverbed
 ]
 
+var market=preload("res://scripts/market.gd").new()
 var world: Node3D
 var camera: Camera3D
 var hud_label: Label
@@ -101,6 +102,7 @@ func _ready() -> void:
 	_build_trees()
 	_build_labels()
 	_build_hud()
+	add_child(market)
 	_update_camera(0.0)
 
 # ---------------------------------------------------------------- scene ---
@@ -806,10 +808,11 @@ func _flush():
 		else:
 			var mesh := factory.build(kind,int(parts[1]),int(parts[2]))
 			model_cache[key]=mesh
-			if kind not in ["house","inn","rampart","tower","lamp","stall"]:
+			if kind not in ["shop","house","inn","rampart","tower","lamp","stall"]:
 				_multimesh(mesh,null,batches[key],[])
 				continue
 			var far_mesh := factory.build("far"+kind,int(parts[1]),int(parts[2])) if kind in ["house","inn","rampart","tower"] else null
+			if kind=="shop": far_mesh=factory.build("farhouse",0,0)
 			# One distance decision per settlement, not per house or entire continent.
 			var groups := {}
 			for tr in batches[key]:
@@ -846,6 +849,7 @@ func _build_towns():
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(String(t[0]))
 		var reserved := []
+		var buildings:=[]
 		var count := 0
 		for attempt in int(TIER_HOUSES[t[2]])*24:
 			if count>=TIER_HOUSES[t[2]]: break
@@ -857,8 +861,21 @@ func _build_towns():
 			var y := height_at(p.x,p.y)
 			var angle := atan2(-offset.x,-offset.y)
 			var basis := Basis(Vector3.UP,snappedf(angle,PI/2))*Basis.from_scale(Vector3.ONE*rng.randf_range(.89,1.08))
-			_add("inn" if rng.randf()<.23 else "house",0,0,Transform3D(basis,Vector3(p.x,y,p.y)))
+			var kind:="inn" if rng.randf()<.23 else "house"
+			var score:=offset.length()+minf(road_distance(p),50)*.5
+			buildings.append([score,kind,Transform3D(basis,Vector3(p.x,y,p.y))])
 			count+=1
+		buildings.sort_custom(func(a,b): return a[0]<b[0])
+		var quota:int=[12,10,7,5][TIER_RANK[t[2]]]
+		for index in buildings.size():
+			var building:Transform3D=buildings[index][2]
+			if index>=quota:
+				_add(buildings[index][1],0,0,building)
+				continue
+			var trade:=index if index<3 else 3+posmod(ti+index-3,9)
+			building.basis=building.basis.orthonormalized()
+			_add("shop",trade,0,building)
+			market.sites.append([trade,building,building*Vector3(0,0,4.6),ti])
 		house_counts.append(count)
 		var landmark := centre+Vector2(-13,-12)
 		var best := -INF
@@ -1076,7 +1093,7 @@ func _build_hud() -> void:
 
 func _refresh_help() -> void:
 	if player_mode:
-		help_label.text = "PLAYER  WASD move · mouse look (click captures, Esc releases) · Shift sprint · Space jump · CapsLock qi-run · Tab/V free cam · F2 FPS"
+		help_label.text = "PLAYER  E trade · WASD move · mouse look (click captures, Esc releases) · Shift sprint · Space jump · CapsLock qi-run · Tab/V free cam · F2 FPS"
 	else:
 		help_label.text = "FREE CAM  WASD fly · mouse look (click captures, Esc releases) · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · F2 FPS"
 
@@ -1093,6 +1110,7 @@ func _nearest_town(pos: Vector3) -> String:
 # ---------------------------------------------------------------- input ---
 
 func _unhandled_input(event: InputEvent) -> void:
+	if player_mode and market.handle(event,player_pos): return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -1152,6 +1170,7 @@ func _key(code: Key) -> bool:
 	return Input.is_physical_key_pressed(code)
 
 func _process(delta: float) -> void:
+	if market.active>=0: return
 	time += delta
 	if player_mode:
 		_step_player(delta)
@@ -1167,6 +1186,7 @@ func _process(delta: float) -> void:
 	if hud_timer >= 0.3:
 		hud_timer = 0.0
 		var pos := player_pos if player_mode else cam_pos
+		market.refresh(pos,player_mode)
 		var alt := pos.y - height_at(pos.x, pos.z)
 		hud_label.text = "Nine Provinces Map · %s · alt %d m%s\n%s" % [
 			"PLAYER" if player_mode else "FREE CAM", int(alt),

@@ -20,7 +20,7 @@ func run():
 		if g.house_counts[i]!=g.TIER_HOUSES[t[2]]:
 			failed=true
 			print(t[0]," ",g.house_counts[i],"/",g.TIER_HOUSES[t[2]])
-	print("Connected ", reached.size()," houses ",total," trees ",g.tree_count," bridges ",g.bridge_sites.size()," lamps ",g.lantern_points.size()," links ",g.town_links.size())
+	print("Connected ", reached.size()," building lots ",total," trees ",g.tree_count," bridges ",g.bridge_sites.size()," lamps ",g.lantern_points.size()," links ",g.town_links.size())
 	var tightest:=180.0
 	var spacing:=INF
 	for i in g.exits.size():
@@ -84,7 +84,30 @@ func run():
 			failed=true
 	# Check the actual outer mesh, including both sides of each corner.
 	for node in g.world.get_children():
-		if node is Label3D and not node.fixed_size: failed=true
+		if node is Label3D and node not in g.market.signs and not node.fixed_size: failed=true
+	var market=g.market
+	var shops:={}
+	for site in market.sites:
+		if not shops.has(site[3]): shops[site[3]]=[]
+		shops[site[3]].append(site[0])
+		if market.nearby(site[2])!=site[0]: failed=true
+	for i in 180:
+		if not shops.has(i) or shops[i].slice(0,3)!=[0,1,2]: failed=true
+	if market.sites.size()!=1116: failed=true
+	print("Stores ",market.sites.size()," across ",shops.size()," towns")
+	var event:=InputEventKey.new()
+	event.pressed=true
+	var door:Vector3=market.sites[0][2]
+	market.refresh(door,true)
+	if not market.signs[0].visible or market.signs[0].fixed_size: failed=true
+	for key in [KEY_E,KEY_B,KEY_B,KEY_B,KEY_ESCAPE]:
+		event.physical_keycode=key
+		if not market.handle(event,door): failed=true
+	if market.silver!=32 or market.bag.get("Iron jian")!=2 or market.active!=-1: failed=true
+	for key in [KEY_E,KEY_DOWN,KEY_DOWN,KEY_S,KEY_S,KEY_S,KEY_ESCAPE]:
+		event.physical_keycode=key
+		market.handle(event,market.sites[2][2])
+	if market.silver!=72 or not market.bag.is_empty() or market.active!=-1: failed=true
 	var terrain=g.world.get_node("FrontierTerrain")
 	var data=terrain.mesh.surface_get_arrays(0)
 	var vertices:PackedVector3Array=data[Mesh.ARRAY_VERTEX]
