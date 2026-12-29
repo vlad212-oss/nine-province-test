@@ -46,5 +46,16 @@ func run():
 	print("Outer range ",lowest," to ",highest," m")
 	for t in g.Towns.TOWNS:
 		if absf(g.height_at(t[4],t[5])-maxf(5,g._raw_height(t[4],t[5])))>.01: failed=true
+	for lake in g.LAKES:
+		var c:Vector2=lake[0]
+		var margin:=INF
+		for i in 360:
+			var p:=c+Vector2.from_angle(i*TAU/360)*Vector2(1400,920)
+			margin=minf(margin,g.height_at(p.x,p.y)-lake[1])
+		print(lake[4]," shore clearance ",margin)
+		if margin<1 or g.height_at(c.x,c.y)>=lake[1]: failed=true
+		for dx in [-55,0,55]:
+			for dz in [-58,0,58]:
+				if absf(g.height_at(c.x+dx,c.y-signf(c.y)*920+dz)-lake[1]-15)>.1: failed=true
 	if failed: push_error("Generated world check failed")
 	quit(1 if failed else 0)

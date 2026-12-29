@@ -52,6 +52,12 @@ var fps_timer := 0.0
 var hud_timer := 0.0
 
 var noise := FastNoiseLite.new()
+var ranges := FastNoiseLite.new()
+
+func _init():
+	ranges.seed=713
+	ranges.frequency=.00032
+	ranges.fractal_type=FastNoiseLite.FRACTAL_NONE
 var town_height: Array = []        # flattened ground height per town index
 var town_bucket := {}              # Vector2i cell -> Array of town indices
 var lantern_points: Array = []     # Vector3 positions for the light pool
@@ -261,7 +267,8 @@ func _frontier(x:float,z:float,base:float) -> float:
 	if edge < -4300: return base
 	var warp := noise.get_noise_2d(x*1.7,z*1.7)
 	var fold := noise.get_noise_2d(x*4.2+500,z*4.2)
-	var detail := noise.get_noise_2d(x*10,z*10)
+	var broad := ranges.get_noise_2d(x,z)
+	var shoulder := ranges.get_noise_2d(x*1.85+4500,z*1.85)
 	var ridge := pow(1.0-absf(fold),3.0)
 	var h := base
 	if corner > 0:
@@ -275,18 +282,75 @@ func _frontier(x:float,z:float,base:float) -> float:
 		else: # coastal stacks and channels
 			relief=530*smoothstep(.05,.52,fold+warp*.5)-75
 		h+=corner*relief
-	var d := edge+warp*540+fold*140
+	var d := edge+broad*370+shoulder*95
 	var start := 40.0 if dx>dz and x>0 else -1150.0
 	var rise := smoothstep(start,1250,d)
 	var crest := 1.0-smoothstep(1300,2900,d)
 	var outer := smoothstep(2000,3450,d)
-	var rock := 570+450*ridge+205*warp+145*detail
-	var distant := 880+450*(1.0-absf(warp))+220*fold+100*detail
+	var rock := 830+290*broad+85*shoulder
+	var distant := 1160+305*ranges.get_noise_2d(x+7000,z)+85*shoulder
 	return lerpf(h,rock*(.64+.36*crest)+outer*(distant-rock*.64),rise)
+
+# Centre, water level, shore colour, central building, map name.
+const LAKES := [
+	[Vector2(-9950,-6800),115.0,Color("#24958f"),"tower","Jade Spring Oasis"],
+	[Vector2(9860,-6800),360.0,Color("#91bed0"),"pagoda","Frost Mirror Monastery"],
+	[Vector2(-9950,6800),170.0,Color("#206958"),"hall","Emerald Hollow"],
+	[Vector2(9860,6800),65.0,Color("#2b7292"),"inn","Reedwater Landing"]
+]
+
+func _lake_index(x:float,z:float) -> int:
+	return (1 if x>0 else 0)+(2 if z>0 else 0)
+
+func _lake_terrain(x:float,z:float,h:float) -> float:
+	var lake:Array = LAKES[_lake_index(x,z)]
+	var p := Vector2(x,z)-Vector2(lake[0])
+	var r := (p/Vector2(990,650)).length()
+	if r>1.88: return h
+	var level:float = lake[1]
+	var shore := r+clampf(noise.get_noise_2d(x*2,z*2)*.38,-.20,.20)
+	var bed := level+clampf((shore-1)*95,-32,45)
+	var result := lerpf(bed,h,smoothstep(1.53,1.88,r))
+	var distance := p.distance_to(Vector2(0,-920*signf(z)))
+	return lerpf(level+15,result,smoothstep(215,350,distance))
+
+func _build_lakes():
+	for lake in LAKES:
+		var c:Vector2 = lake[0]
+		var y:float = lake[1]
+		var water := MeshInstance3D.new()
+		var plane := CylinderMesh.new()
+		plane.top_radius=1
+		plane.bottom_radius=1
+		plane.height=.1
+		plane.radial_segments=72
+		water.scale=Vector3(1400,1,920)
+		water.mesh=plane
+		water.material_override=_mat(lake[2],.14)
+		water.position=Vector3(c.x,y-.05,c.y)
+		world.add_child(water)
+		var site := Vector3(c.x,y+15,c.y-signf(c.y)*920)
+		var facing := Basis(Vector3.UP,PI if c.y<0 else 0)
+		_add(lake[3],0,2,Transform3D(facing,site))
+		for side in [-1,1]:
+			for row in range(-2,3):
+				_add("inn" if row==0 else "house",0,0,Transform3D(Basis(Vector3.UP,-side*PI/2),site+Vector3(side*39,0,row*24)))
+			_add("lamp",0,0,Transform3D(facing,site+Vector3(side*9,0,signf(c.y)*22)))
+		var label := Label3D.new()
+		label.text=lake[4]
+		label.fixed_size=true
+		label.pixel_size=.00095
+		label.font_size=42
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.modulate=Color("#bde6d9")
+		label.position=site+Vector3.UP*65
+		label.visibility_range_begin=135
+		label.visibility_range_end=6300
+		world.add_child(label)
 
 func _terrain_sample(x:float,z:float) -> float:
 	var base := _raw_height(x,z)
-	var h := _frontier(x,z,base)
+	var h := _lake_terrain(x,z,_frontier(x,z,base))
 	var closest := INF
 	var level := h
 	var cell := Vector2i(floori(x / 900.0), floori(z / 900.0))
@@ -560,6 +624,9 @@ func _bridge(center:Vector2,dir:Vector2):
 func walk_height(x:float,z:float) -> float:
 	var p := Vector2(x,z)
 	var y := height_at(x,z)
+	var lake:Array=LAKES[_lake_index(x,z)]
+	if ((p-Vector2(lake[0]))/Vector2(1400,920)).length()<1:
+		y=maxf(y,lake[1])
 	var lift := .16 if road_distance(p)<2.6 else 0.0
 	var cell := Vector2i(floori(x/900),floori(z/900))
 	for dx in range(-1,2):
@@ -724,6 +791,7 @@ func _build_towns():
 			var base := Vector3(p.x,height_at(p.x,p.y)+.19,p.y)
 			lantern_points.append(base+Vector3(.58,2.60,0))
 			_add("lamp",0,0,Transform3D(Basis.IDENTITY,base))
+	_build_lakes()
 	_flush()
 
 var tree_count := 0
@@ -734,19 +802,29 @@ func _build_trees():
 	rng.seed=777
 	# Group frontier trees into groves at the foot of the crags.
 	var grove_count := 0
-	for attempt in 65000:
-		if attempt>=5000 and tree_count>=9000+grove_count: break
+	for attempt in 71000:
+		if attempt>=11000 and tree_count>=9000+grove_count: break
 		var x := rng.randf_range(-WORLD_W*.5,WORLD_W*.5)
 		var z := rng.randf_range(-WORLD_H*.5,WORLD_H*.5)
-		if attempt<5000:
+		if attempt<11000:
 			x = (1 if attempt%2 else -1)*rng.randf_range(8600,12000)
 			z = (1 if attempt%4<2 else -1)*rng.randf_range(5400,8500)
-			if noise.get_noise_2d(x*5,z*5)<.04: continue
+			if attempt<6000:
+				var shore_center:Vector2=LAKES[attempt%4][0]
+				var arc := floorf(attempt/4.0/75)*TAU/20
+				var patch := shore_center+Vector2.from_angle(arc)*Vector2(1230,835)
+				x=patch.x+rng.randfn(0,68)
+				z=patch.y+rng.randfn(0,68)
+			elif noise.get_noise_2d(x*5,z*5)<.04: continue
 		var region:int = _province_weights(x,z)[1]
 		var density:float = [.35,.95,.55,1.0,.5,.04,.18,.9,.4][region]
-		if attempt>=5000 and rng.randf()>density: continue
+		if attempt>=11000 and rng.randf()>density: continue
 		var y := height_at(x,z)
 		if y<3 or y>850 or _river_distance(x,z)<22 or road_distance(Vector2(x,z))<7: continue
+		var lake:Array=LAKES[_lake_index(x,z)]
+		var offset:=Vector2(x,z)-Vector2(lake[0])
+		if absf(offset.x)<1420 and absf(offset.y)<930 and y<lake[1]+2: continue
+		if offset.distance_to(Vector2(0,-920*signf(z)))<80: continue
 		var near_town := false
 		var cell := Vector2i(floori(x/900),floori(z/900))
 		for dx in range(-1,2):
@@ -761,7 +839,7 @@ func _build_trees():
 		if not groups.has(tex): groups[tex]=[]
 		groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*height),Vector3(x,y+height*.48,z)))
 		tree_count+=1
-		if attempt<5000: grove_count+=1
+		if attempt<11000: grove_count+=1
 	# Vernacular planting at street scale, including the player's first approach.
 	for town in Towns.TOWNS:
 		var region := Regions.FOLDERS.find(String(town[1]).to_lower())
