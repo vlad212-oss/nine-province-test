@@ -1,7 +1,19 @@
 extends "res://scripts/spells/training_dummy.gd"
 ## Shares damage, binding, venom and burning with the training targets.
 const NAMES:=["Jade-Hoof Deer","Moon Fox","Reef Turtle","Jade Python","Ironback Panda","Mirage Fox","Steppe Wolf","White Tiger","Ironhide Boar"]
-const RANK:=[1,2,2,3,2,2,2,3,1]
+const REALMS=preload("res://scripts/cultivation/trials.gd").REALMS
+const BASE_HP:=[72,134,134,210,134,134,134,210,72]
+const GROWTH:=[.35,0.,.85,.55,.44,0.,.26,.50,.60]
+const THRESHOLDS:=[31,55,72,84,92,97,99,100]
+var realm:int
+var body_scale:float
+
+static func variant(kind:int,level:int)->Texture2D:
+	var base:Texture2D=SHEETS[kind]
+	if level==0: return base
+	var stem:=base.resource_path.get_file().get_basename()
+	return load("res://assets/beasts/realms/%s/%s.png"%[stem,REALMS[level].to_snake_case()])
+
 const AURA:=["6fffc9","b2efff","5cffda","beff6d","e8c077","ffb94b","92bdff","6bfbff","ff7936"]
 const SHEETS:=[
 	preload("res://assets/sprites/jade_hoof_deer.png"),
@@ -28,28 +40,34 @@ var cooldown:=0.0
 var max_hp:float
 var title:Label3D
 
-func _init(kind:int,at:Vector3,seed_value:int):
+func _init(kind:int,at:Vector3,seed_value:int,level:=-1):
 	species=kind
 	spot=at
 	home=Vector2(at.x,at.z)
 	target=home
 	rng.seed=seed_value
-	max_hp=float([0,72,134,210][RANK[kind]])
+	realm=clampi(level,0,REALMS.size()-1)
+	if level<0:
+		var roll:=posmod(seed_value,100)
+		while roll>=THRESHOLDS[realm]: realm+=1
+	body_scale=1.0+GROWTH[kind]*float(realm)/7.0
+	max_hp=float(BASE_HP[kind])
 	hp=max_hp
 	full=max_hp
 	facing=rng.randf_range(-PI,PI)
 
 func centre() -> Vector3:
-	return spot+Vector3.UP*(.42 if species in [2,3] else .84)
+	return spot+Vector3.UP*body_scale*(.42 if species in [2,3] else .84)
 
 func show_in(parent:Node3D):
-	mount(parent,SHEETS[species],16,8)
+	mount(parent,variant(species,realm),16,8)
+	sprite.pixel_size*=body_scale
 	pose()
 	var glow:=Color(AURA[species])
 	var h:=1.68 if species==0 else (.71 if species in [2,3] else 1.15)
 	title=Label3D.new()
-	title.text=NAMES[species]+"  ·  Rank "+str(RANK[species])
-	title.position.y=h+1.15
+	title.text=NAMES[species]+"\n"+REALMS[realm]+" Realm"
+	title.position.y=(h+1.15)*body_scale+.3
 	title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	title.font_size=32
 	title.pixel_size=.007
