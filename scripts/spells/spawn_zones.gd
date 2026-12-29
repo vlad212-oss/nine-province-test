@@ -3,6 +3,7 @@ extends RefCounted
 ## the map with a kind of beast, a range of realms and a number of beasts. It
 ## fills at random when you come near, and forgets its beasts when you leave.
 const Beast:=preload("res://assets/beasts/spirit_beast.gd")
+const Guardians=preload("res://assets/beasts/guardians.gd")
 const WAKE:=360.0      # metres outside the circle; beasts appear at 240
 const SLEEP:=520.0
 const STEEP:=.8        # beasts climb slopes of up to 80%
@@ -42,13 +43,16 @@ class Zone:
 	var count:int
 	var awake:=false
 	var beasts:=[]
-	var returning:=[]   # times at which beaten beasts are replaced
+	var returning:=[]   # [time, guardian] survives unloading the zone
+	var guardian:Array=[]
+	var residents:Array=[]
 
 	func _init(title:String,at:Vector2,size:float,kinds:Array,row:Array):
 		name=title
 		centre=at
 		radius=size
-		species=kinds
+		species=kinds.duplicate()
+		residents=kinds
 		low=row[0]
 		high=row[1]
 		count=row[2]
@@ -64,27 +68,33 @@ class Zone:
 			beasts.clear()
 		elif not awake and away<WAKE:
 			awake=true
+			var needs_guard:=not guardian.is_empty() and not returning.any(func(slot): return slot[1])
 			for i in count-returning.size():
-				if not spawn(g,eye,40,rng): returning.append(now+20)
+				var guard:=needs_guard and i==0
+				if not spawn(g,eye,40,rng,guard): returning.append([now+20,guard])
 		if not awake: return
 		for i in range(returning.size()-1,-1,-1):
-			if now<returning[i]: continue
-			if spawn(g,eye,80,rng): returning.remove_at(i)
-			else: returning[i]=now+20
+			if now<returning[i][0]: continue
+			if spawn(g,eye,80,rng,returning[i][1]): returning.remove_at(i)
+			else: returning[i][0]=now+20
 
 	## Puts one beast on safe ground that is not too steep, at least `gap` metres from you.
-	func spawn(g,eye:Vector2,gap:float,rng:RandomNumberGenerator) -> bool:
-		var animal:int=species[rng.randi()%species.size()]
-		for attempt in 40:
-			var p:=centre+Vector2.from_angle(rng.randf()*TAU)*radius*sqrt(rng.randf())
+	func spawn(g,eye:Vector2,gap:float,rng:RandomNumberGenerator,guard:=false) -> bool:
+		var animal:int=guardian[0] if guard else residents[rng.randi()%residents.size()]
+		for attempt in (240 if guard else 40):
+			# Prefer a visible encounter near the marker, searching wider for shores and cliffs.
+			var reach:=radius
+			if guard and attempt<120: reach=110.0 if attempt<60 else 185.0
+			var p:=centre+Vector2.from_angle(rng.randf()*TAU)*reach*sqrt(rng.randf())
 			# Deer and wolves keep to their herd.
 			if animal in [0,6] and attempt<10 and not beasts.is_empty() and rng.randf()<.7:
 				p=beasts[rng.randi()%beasts.size()].home+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(6,14)
 			if p.distance_to(eye)<gap: continue
 			var y:float=g.height_at(p.x,p.y)
 			if absf(g.height_at(p.x+4,p.y)-y)>STEEP*4 or absf(g.height_at(p.x,p.y+4)-y)>STEEP*4: continue
-			var beast:=Beast.new(animal,Vector3(p.x,y,p.y),rng.randi(),realm_at(p,rng))
+			var beast:=Beast.new(animal,Vector3(p.x,y,p.y),rng.randi(),high if guard else realm_at(p,rng))
 			if not beast.safe(g,p): continue
+			if guard: beast.assign_guardian(guardian)
 			beasts.append(beast)
 			return true
 		return false
@@ -107,7 +117,7 @@ class Zone:
 	func lose(beast,now:float):
 		beast.hide_node()
 		beasts.erase(beast)
-		returning.append(now+120+60*beast.realm)
+		returning.append([now+120+60*beast.realm,not beast.guardian_name.is_empty()])
 
 static func build(g) -> Array:
 	var zones:=[]
@@ -117,7 +127,12 @@ static func build(g) -> Array:
 		var province:int=g.Towns.PROVINCES.find_custom(func(entry): return entry[0]==place[2])
 		var row:Array=NAMED.get(place[0],KINDS[place[1]])
 		zones.append(Zone.new(place[0],Vector2(place[3].x,place[3].z),320,[province]+row.slice(3),row))
-		zones[-1].kind=place[1]
+		var zone:Zone=zones[-1]
+		zone.kind=place[1]
+		zone.guardian=Guardians.BY_PLACE.get(place[0],[])
+		if not zone.guardian.is_empty():
+			zone.count+=1
+			if zone.guardian[0] not in zone.species: zone.species.append(zone.guardian[0])
 	# Weak beasts outside every town, at the first gate with room for them.
 	var done:={}
 	for gate in g.gate_sites:

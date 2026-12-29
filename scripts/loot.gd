@@ -7,6 +7,9 @@ var pieces:Array=[]         # [item, node, age, ground height, amount]
 
 ## What a beast gives: its own material, more at higher realms, and a core.
 func contents(beast) -> Array:
+	# Guardians have unique bodies and drop a realm core instead of a
+	# material belonging to their shared combat archetype.
+	if beast.icon>=0: return [Items.CORES[beast.realm]]
 	var found:=[]
 	for i in 1+beast.realm/3: found.append(Items.MATERIALS[beast.species])
 	if beast.realm>0: found.append(Items.CORES[beast.realm])

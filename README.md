@@ -76,13 +76,13 @@ The 2.5D actors use nearest-filtered sprites. Each beast PNG in `assets/sprites/
 
 ### Spawn zones
 
-Beasts are not placed by hand. The world has 381 zones with room for 1,340 beasts:
+The map generates spawn zones with one extra [named guardian](GUARDIANS.md) per natural place. The current seed has 387 zones with room for 1,410 beasts:
 
 | Zones | Number | Beasts | Realms |
 |---|---|---|---|
-| Natural places, such as the Whispering Woods | 54 | 334 | set per place |
+| Natural places, such as the Whispering Woods | 54 | 388 | set per place |
 | Outside each town | 180 | 440 | Mortal to Qi Condensation |
-| Wilderness | 147 | 566 | stronger further from towns |
+| Wilderness | 153 | 582 | stronger further from towns |
 
 A zone fills at random when you come near and empties when you are far away. Stronger beasts live near its middle. A beaten beast is replaced by a new one elsewhere in the zone, after 2 minutes for a Mortal and up to 9 for an Ascension beast. Change realms and numbers at the top of `scripts/spells/spawn_zones.gd`. `tests/river_wildlife.gd` fills every zone and prints the totals.
 

@@ -41,6 +41,12 @@ var gait:=0.0
 var anger:=0.0
 var cooldown:=0.0
 var max_hp:float
+const Guardians=preload("res://assets/beasts/guardians.gd")
+var guardian_name:=""
+var form:=""
+var icon:=-1
+var aura:=Color.WHITE
+var lights:Array[Sprite3D]=[]
 var title:Label3D
 var beaten:=false       # just fell; the world spills its loot once
 
@@ -60,11 +66,32 @@ func _init(kind:int,at:Vector3,seed_value:int,level:=-1):
 	full=max_hp
 	facing=rng.randf_range(-PI,PI)
 
+func assign_guardian(profile:Array):
+	guardian_name=profile[1]
+	aura=Color(profile[2])
+	icon=profile[3]
+	form=profile[4]
+	body_scale=1.0+.065*realm
+	max_hp=roundf(max_hp*1.35)
+	hp=max_hp
+	full=max_hp
+
+func hide_node():
+	lights.clear()
+	super.hide_node()
+
 func centre() -> Vector3:
+	if icon>=0: return spot+Vector3.UP*body_scale*1.04
 	return spot+Vector3.UP*body_scale*(.42 if species in [2,3] else .84)
 
 func show_in(parent:Node3D):
-	mount(parent,variant(species,realm),16,8)
+	if icon>=0:
+		mount(parent,Guardians.SHEETS[icon/18],6,3)
+		sprite.frame=icon%18
+		sprite.offset.y=48
+		sprite.pixel_size=2.65/96.0
+	else:
+		mount(parent,variant(species,realm),16,8)
 	sprite.pixel_size*=body_scale
 	pose()
 	var glow:=Color(AURA[species])
@@ -78,6 +105,20 @@ func show_in(parent:Node3D):
 	title.modulate=glow
 	title.visibility_range_end=32
 	node.add_child(title)
+	if guardian_name.is_empty(): return
+	title.text=guardian_name+"  ·  Guardian\n"+form+"  ·  "+REALMS[realm]
+	title.position.y=body_scale*2.7+.35
+	title.modulate=aura
+	title.visibility_range_end=55
+	for i in 5:
+		var spark:=Sprite3D.new()
+		spark.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		spark.texture=preload("res://assets/sprites/light.svg")
+		spark.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		spark.pixel_size=.004*body_scale
+		spark.modulate=aura
+		node.add_child(spark)
+		lights.append(spark)
 
 func hit(amount:int,effect:String):
 	super.hit(amount,effect)
@@ -92,6 +133,17 @@ func fall():
 
 func pose():
 	var camera:=node.get_viewport().get_camera_3d()
+	if icon>=0:
+		if camera:
+			var heading:=Vector3(sin(facing),0,cos(facing))
+			var side:=heading.dot(camera.global_basis.x)
+			if absf(side)>.08: sprite.flip_h=side>0
+		var hop:=absf(sin(gait))*.085 if walking and bound<=0 else .024*sin(breath*3)
+		var lunge:=sin(PI*clampf((1.8-cooldown)/.5,0,1))*.44
+		sprite.position=Vector3(sin(facing)*lunge,hop+absf(lunge)*.3,cos(facing)*lunge)
+		if down>0:
+			sprite.position=-Vector3.UP*body_scale*2.7*clampf((35-down)/1.15,0,1)
+		return
 	var row:=0
 	if camera:
 		var v:=camera.global_position-node.global_position
@@ -121,8 +173,15 @@ func tick(dt:float):
 	if node!=null:
 		node.visible=down<=0 or down>33.8
 		title.visible=down<=0
+		if guardian_name.is_empty(): return
+		sprite.modulate*=Color.WHITE.lerp(aura,.12)
+		for j in lights.size():
+			var a:=j*TAU/5+breath*1.7
+			lights[j].visible=down<=0
+			lights[j].position=Vector3(1.13*cos(a),.78+.48*sin(2*a+breath),1.13*sin(a))*body_scale
 
 func safe(g,p:Vector2) -> bool:
+	if g.habitats.in_pool(p): return false
 	if absf(p.x)>12200 or absf(p.y)>8800: return false
 	if g.road_distance(p)<6 or g._river_distance(p.x,p.y)<29 or g.overlap(p)>.01: return false
 	if g.height_at(p.x,p.y)<3: return false
@@ -145,7 +204,7 @@ func roam(g,dt:float):
 	var focus:Vector3=g.magic.decoy if g.magic.decoy_time>0 else g.player_pos
 	var visitor:=Vector2(focus.x,focus.z)
 	var distance:=p.distance_to(visitor)
-	var shy:=species in [0,1,5]
+	var shy:=guardian_name.is_empty() and species in [0,1,5]
 	var speed:=1.45 if species!=2 else .75
 	if g.player_mode and shy and distance<12:
 		target=p+visitor.direction_to(p)*14
@@ -162,7 +221,7 @@ func roam(g,dt:float):
 					g.magic.rebirth=0
 				else:
 					g.magic.health=maxf(1,g.magic.health-DAMAGE[realm])
-					g.magic.hurt_by(NAMES[species])
+					g.magic.hurt_by(NAMES[species] if guardian_name.is_empty() else guardian_name)
 					if g.magic.health<=1: anger=0
 	else:
 		if wait>0: return
