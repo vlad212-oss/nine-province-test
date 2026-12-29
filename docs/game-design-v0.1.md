@@ -72,13 +72,20 @@ make enemies, grow old, and decide for yourself how high is high enough.
   medicine, alchemy, stealth, speech, appraisal, beast handling… Skills improve by doing,
   trainers and manuals accelerate, talent caps how far and how fast.
 - **Cultivation is the second progression:** Body Tempering → Qi Condensation → Foundation
-  Establishment → Golden Core → Nascent Soul → Ascension. Each realm changes what the world
+  Establishment → Golden Core → Nascent Soul → Mahayana → Ascension. Each realm changes what the world
   lets you do: jump higher, run on water, sense qi, fly on a sword, survive what kills mortals.
   Breakthroughs are events, not level-ups: preparation, pills, chosen ground, heart demons,
   tribulation lightning.
 - **Grade is potential, not destiny:** a Mortal-grade character can become a master craftsman,
   a rich merchant, a feared poisoner, or — at great cost — a cultivator anyway. The world
   reacts to your grade; the game does not end because of it.
+- **Mahayana** is the last playable realm before ascension. At Early, shelter a
+  travelling party. At Middle, hold a courtyard. At Late, cover a town square.
+  At Perfect, carry the domain into the final lightning tribulation. Expanding
+  the boundary or absorbing a blow spends qi from the same reserve used for attacks.
+  A player defending a crowded ferry can hold the whole landing briefly or escort
+  smaller groups across under a narrower shield. Show the boundary as a thin ring
+  of clear air where rain, dust and loose leaves turn aside.
 
 ## Factions, reputation, work
 

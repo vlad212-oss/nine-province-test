@@ -84,6 +84,16 @@ That is the Bible's position, held with both hands. The gods of the Nine Provinc
 
 ## Book III — The Ascensions
 
+### The Great Vehicle
+
+The oldest copies pass straight from Nascent Soul to the crossing. In the margin of the Nanling copy, a ferryman’s daughter has drawn a circle around the passengers in a boat. Outside the circle the rain falls sideways. Inside it a boy is trying to light a wick.
+
+Underneath she wrote, *My father took thirty people across that night. The master took the weather.*
+
+The academies call this last mortal realm **Mahayana**, the Great Vehicle. They teach that each of the three who crossed in the First Empire had perfected it. The oldest witnesses had other words for what they saw.
+
+### The three crossings
+
 ### The three who are recorded
 
 In the age of the First Empire, roughly eighteen hundred to eleven hundred years ago, when the provinces were united for the first time and the sects were registered and the roads were built, three ascensions are reliably recorded. Reliably means: witnesses, dates, a place, a tribulation no storm explains, and afterwards no corpse, no grave, and a scramble for the master's estate that entered the tax records.
@@ -128,7 +138,7 @@ The lightning, the witnesses wrote, did not fall harder than the manuals promise
 
 Ask a thousand cultivators why they climb and you will get a thousand answers, and the Bible, which has had four hundred years to collect them, lists the true ones without ranking them, because ranking them is how sects start wars.
 
-**Mortality.** The plainest reason, and the one polite company dresses up. A Mortal lives to a hundred if fortune is kind. Body Tempering buys a hundred and twenty years, Qi Condensation a hundred and fifty, Foundation two hundred and fifty, Golden Core five hundred, Nascent Soul a thousand. Every realm is a stay of execution, and everyone in the Murim knows the arithmetic by heart. The grandmother who begins breathing exercises at sixty is not chasing glory. She has buried a husband and intends to see a great-grandchild. The Bible honours this reason first and calls it sufficient.
+**Mortality.** The plainest reason, and the one polite company dresses up. A Mortal lives to a hundred if fortune is kind. Body Tempering buys a hundred and twenty years, Qi Condensation a hundred and fifty, Foundation two hundred and fifty, Golden Core five hundred, Nascent Soul a thousand. The manuals promise a Mahayana master twice that, if anyone lives to collect. Every realm is a stay of execution, and everyone in the Murim knows the arithmetic by heart. The grandmother who begins breathing exercises at sixty is not chasing glory. She has buried a husband and intends to see a great-grandchild. The Bible honours this reason first and calls it sufficient.
 
 **Protection.** The world has beasts with ranks, bandits with ledgers, sects with grudges, and winters that kill in an hour. A parent who cultivates is a wall that can move. Half the escort guards on the roads, half the clan guards behind compound walls, began as children who watched someone stronger take something and decided, with the whole of a child's heart, *never again, not to mine.*
 
@@ -154,7 +164,7 @@ These are read at sect initiations, carved at academy gates, and broken, the Bib
 
 ### Tribulation and heart demons
 
-Tribulation, in this book, is heaven's audit, and it is not punishment. Punishment implies heaven is angry. The audit implies heaven is *exact*, which is worse. Minor tribulations attend Foundation and Golden Core — the storm that finds the breakthrough site, the beast drawn to the qi flare, the heart demon that arrives wearing a dead mother's voice at the worst possible moment. True lightning guards Nascent Soul and ascension. It scales with power, with unnatural methods, and with harm done. Preparation is an art: arrays, artifacts, chosen ground, pills, allies at a distance, debts settled, letters written. Nobody is ever ready. That is rather the point, and the Golden Bell Patriarch is the proof read aloud so that each generation can pretend it would have done better.
+Tribulation, in this book, is heaven's audit, and it is not punishment. Punishment implies heaven is angry. The audit implies heaven is *exact*, which is worse. Minor tribulations attend Foundation and Golden Core — the storm that finds the breakthrough site, the beast drawn to the qi flare, the heart demon that arrives wearing a dead mother's voice at the worst possible moment. True lightning guards Nascent Soul and the final crossing at Perfect Mahayana. It scales with power, with unnatural methods, and with harm done. Preparation is an art: arrays, artifacts, chosen ground, pills, allies at a distance, debts settled, letters written. Nobody is ever ready. That is rather the point, and the Golden Bell Patriarch is the proof read aloud so that each generation can pretend it would have done better.
 
 A **heart demon** is the part of a cultivator that did not agree to the climb: the grief ungrieved, the shame unconfessed, the ambition wearing virtue's clothes, the child at the Awakening Stone still standing in the square. Heart demons grow in proportion to power, because power gives them better weapons. The Bible's teaching is unfashionable in every age: a heart demon is not defeated, it is *settled*, like a debt, like an account — named, faced, paid what it is owed, which is usually the truth. Sects that teach suppression produce magnificent cultivators who explode at Golden Core. The demonic arts produce fast cultivators whose demons are fed other people, until the feeding is the whole of the path and the person is the demon's mount. Both are in the records. Both are read aloud.
 

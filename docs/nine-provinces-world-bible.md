@@ -40,10 +40,10 @@ Three pieces of concept art accompany this text, in the `artwork/` folder beside
   Heaven-Defying constitutions, like the Celestial Meridian that can refine any qi, belong to
   legend and appear perhaps once in a thousand years.
 - **The ladder:** Mortal → Body Tempering → Qi Sensing and Condensation → Foundation
-  Establishment → Golden Core → Nascent Soul → ascension to the Upper Heavens. An average
+  Establishment → Golden Core → Nascent Soul → Mahayana → ascension to the Upper Heavens. An average
   physique with good support can reach late Foundation Establishment, the practical peak of the
   mortal world. Golden Core masters number a few hundred and are regional powers. Seven Nascent
-  Soul ancestors are publicly known. Above them, the higher realm is a rumour with letters.
+  Soul ancestors are publicly known. No living Mahayana master has been confirmed.
 - **Power has limits:** armies, crossbows, poison, numbers, terrain, exhaustion, sleep, money and
   reputation all still work on cultivators. A master who cannot be everywhere, stay awake, or pay
   for medicine is a person, not a god. Face, oaths, debts and teachers bind as tightly as chains.
@@ -159,6 +159,7 @@ Children who awaken do not become adults. They become eight-year-olds with a lab
 | Foundation Establishment (early–perfect) | Qi liquefies; foundation pillar forms in dantian | Brief costly flight; sword qi at range; survive falls that kill mortals; pressure that makes crowds kneel | ~250 | Sect elders, clan heads, academy masters; practical peak for most talent |
 | Golden Core (cracked / whole / radiant) | Liquid qi condenses into a solid core; a second heart of power | Fly for hours; split a gatehouse; fight an army unit and leave; sense across a town | ~500 | A few hundred alive; regional powers |
 | Nascent Soul | Soul takes infant form within the core; body becomes replaceable in principle | Cross a province in a day; kill at a distance of li; survive bodily destruction once, at great cost | ~1,000 | Seven publicly known, perhaps a dozen in truth |
+| Mahayana (Early, Middle, Late, Perfect) | The mature soul extends its circulation into the surrounding world | Shelter companions, turn aside missiles, hold a town square against a storm | ~2,000, estimated | No confirmed living masters |
 | Ascension | Tribulation survived; veil crossed | Gone. Letters, ruins, and arguments remain | Unknown | A handful in recorded history |
 
 **Body Tempering** is where childhood training leads. Nine layers work inward: skin toughens, muscle densifies, tendons gain spring, bone hardens, organs resist shock and poison, marrow produces richer blood. It needs food above all — meat, grain, medicinal baths, sleep. A starving disciple does not temper; he consumes himself. Breakthroughs are small and cumulative, failures are torn muscles, stunted growth, and joints ruined by bad form. Most escort guards, militia captains, and sect outer disciples live here, and a ninth-layer body temperer with a spear and a doorway is a problem for almost anyone.
@@ -170,6 +171,12 @@ Children who awaken do not become adults. They become eight-year-olds with a lab
 **Golden Core** is where a person becomes a place. Liquid qi condenses into a solid core — cracked, whole, or radiant — that spins in the dantian and generates power the way a heart generates pulse. A Golden Core master flies for hours, senses across a town, withstands siege weapons, and can decide a regional war by choosing a side or refusing to. There are only a few hundred alive in the Nine Provinces, and every one is catalogued by the Empire, courted by sects, and watched by rivals. Golden Core usually requires a Superior root or better, a clan or sect's full resources, or a life-changing fortune: a spirit vein, a dead master's inheritance, a herb that took three hundred years to ripen. Failure to condense is not a setback; it is often an explosion, a crippled foundation, or a core so cracked it leaks power and lifespan together. Those who succeed gain five hundred years and lose the ability to be anonymous anywhere their name is known.
 
 **Nascent Soul** is near-myth with a short public list: seven known names, perhaps a dozen in truth, some possibly dead, some possibly not human anymore in any useful sense. The soul forms an infant self within the core; the body becomes, in principle, a vessel that can be abandoned. Such beings cross provinces in a day, kill at distances that make fortification meaningless, and attract tribulation lightning when they push further. They do not rule the Nine Provinces, which confuses outsiders. The truth is that ruling is beneath their remaining interests and dangerous to their remaining time: every year spent administering is a year not spent preparing for ascension, and ascension does not wait. When a Nascent Soul does intervene — ending a war by appearing above it, sealing a demonic outbreak, taking a single disciple from a village — the event enters local history with a date.
+
+**Mahayana**, the Great Vehicle, begins with a second pulse. A Nascent Soul cultivator sends qi through the earth or air and draws it back through the dantian. If the returning pulse keeps time with the heart through nine breaths, the infant soul opens its eyes. The space inside that circuit becomes the cultivator’s domain. A broken circuit sends the force of the returning pulse through the meridians at once. Some survivors spend years learning to feel their own fingers again.
+
+At **Early Mahayana** a master can shelter a few companions on the road. At **Middle** the boundary can enclose a courtyard, at **Late** a town square. Every arrow turned aside and every span of ground held costs qi. A master who exhausts the core loses the whole domain. At **Perfect Mahayana** the circuit can hold even under heavenly lightning. Only then can a cultivator attempt the final tribulation and ascend.
+
+The oldest manuals put a Mahayana lifespan at two thousand years. No registrar has ever followed one life long enough to check. All seven publicly known Nascent Soul ancestors remain on the imperial rolls at that rank. The register has a column for Mahayana. It is empty.
 
 ### 7. Martial ranks: what society calls you
 
@@ -218,7 +225,7 @@ Power cannot ignore numbers indefinitely. Exhaustion is real: qi spent is spent,
 - **Shortcuts with cracks:** raw herbs, stolen manuals, demonic speed, and pill-stacking compress years and store up deviation, heart demons, and enemies.
 - **Paths beyond killing:** medicine, craft, poison, movement, and scholarship as full lives with their own masters, prices, and dangers.
 - **Aging and obligation:** lifespan is bought with years spent serving the people and institutions that made it possible; every breakthrough raises both power and the bill.
-- **The ceiling is visible:** Foundation is a triumph, Golden Core is history, Nascent Soul is legend, and ascension means leaving — let the player decide how high is high enough.
+- **The ceiling is visible:** Foundation is a triumph, Golden Core is history, Nascent Soul is legend, Mahayana is the last mortal realm, and ascension means leaving — let the player decide how high is high enough.
 
 
 ---
@@ -1109,7 +1116,7 @@ Time is the real currency. A day has training, work, travel and rest; a season c
 river levels, beast behaviour and festival calendars; a year ages everyone, including masters who
 were going to live forever. Closed-door cultivation trades months for breakthrough chances while
 the world moves on. Lifespan by realm (mortal ~100, Body Tempering ~120, Qi Condensation ~150,
-Foundation ~250, Golden Core ~500) makes aging a strategy, not a cutscene: a mortal craftsman
+Foundation ~250, Golden Core ~500, Nascent Soul ~1,000, Mahayana perhaps ~2,000) makes aging a strategy, not a cutscene: a mortal craftsman
 campaign is one intense lifetime; a Golden Core campaign watches clans rise and rot.
 
 ### Factions, reputation and relationships
