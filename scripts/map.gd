@@ -52,6 +52,7 @@ const RIVERS := [
 var market=preload("res://scripts/market.gd").new()
 var population:=preload("res://scripts/townsfolk.gd").new()
 var street_obstacles:=[]
+var spellbook:=preload("res://scripts/spells/spellbook.gd").new()
 var cultivation:=preload("res://scripts/cultivation/breakthrough.gd").new()
 var world: Node3D
 var camera: Camera3D
@@ -113,6 +114,8 @@ func _ready() -> void:
 	overlay.layer=10
 	add_child(overlay)
 	overlay.add_child(cultivation)
+	overlay.add_child(spellbook)
+	cultivation.spellbook=spellbook
 	_update_camera(0.0)
 
 # ---------------------------------------------------------------- scene ---
@@ -1645,9 +1648,9 @@ func _build_hud() -> void:
 
 func _refresh_help() -> void:
 	if player_mode:
-		help_label.text = "PLAYER  E trade · WASD move · mouse look (click captures, Esc releases) · Shift sprint · Space jump · CapsLock qi-run · Tab/V free cam · C cultivate · F2 FPS"
+		help_label.text = "PLAYER  E trade · B spells · WASD move · mouse look · Shift sprint · Space jump · CapsLock qi-run · Tab/V free cam · C cultivate · F2 FPS"
 	else:
-		help_label.text = "FREE CAM  WASD fly · mouse look (click captures, Esc releases) · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · C cultivate · F2 FPS"
+		help_label.text = "FREE CAM  B spells · WASD fly · mouse look · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · C cultivate · F2 FPS"
 
 func _nearest_town(pos: Vector3) -> String:
 	var best := ""
@@ -1662,6 +1665,14 @@ func _nearest_town(pos: Vector3) -> String:
 # ---------------------------------------------------------------- input ---
 
 func _unhandled_input(event: InputEvent) -> void:
+	if spellbook.visible:
+		spellbook.handle(event)
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_B and market.active<0:
+		if cultivation.visible and cultivation.mode==cultivation.Mode.FIGHT:
+			cultivation.fight.keys.clear()
+		spellbook.open()
+		return
 	if cultivation.visible:
 		cultivation.handle(event)
 		return
@@ -1732,7 +1743,7 @@ func _key(code: Key) -> bool:
 	return Input.is_physical_key_pressed(code)
 
 func _process(delta: float) -> void:
-	if market.active>=0 or cultivation.visible: return
+	if market.active>=0 or cultivation.visible or spellbook.visible: return
 	time += delta
 	if player_mode:
 		_step_player(delta)

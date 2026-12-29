@@ -1,0 +1,217 @@
+extends RefCounted
+## Stable IDs match docs/spell-names-v0.1.md. Values are prototype combat tuning.
+const SCHOOLS = [
+	["Palm & Fist",1,15,Color("88dcff")],
+	["Sword Qi",16,25,Color("b3cfff")],
+	["Fire",26,33,Color("ff753e")],
+	["Water & Ice",34,41,Color("75efff")],
+	["Wood & Poison",42,49,Color("84dd73")],
+	["Earth & Metal",50,57,Color("ffc35b")],
+	["Wind & Lightning",58,65,Color("c9a2ff")],
+	["Movement / Qinggong",66,73,Color("61e6d5")],
+	["Healing & Support",74,80,Color("f7aeda")],
+	["Seals, Talismans & Formations",81,88,Color("ffe198")],
+	["Soul & Mind",89,95,Color("b89aff")],
+	["Demonic / Forbidden",96,103,Color("ff4869")],
+	["Celestial / Ascension-tier",104,111,Color("ffe9a6")],
+	["Everyday / Utility",112,120,Color("b9d8bd")],
+]
+# Name, school, effect, qi cost, cooldown, power, speed, hit radius.
+const DATA = [null,
+	["Palm Strike", 0, "bolt", 8, 0.45, 18, 26, 0.95], # 1
+	["Qi Palm Wave", 0, "bolt", 22, 1.1, 34, 20, 1.35], # 2
+	["Heavenly Palm", 0, "bolt", 55, 2.6, 80, 15, 2.1], # 3
+	["Iron Palm", 0, "push", 16, 0.9, 28, 28, 1.11], # 4
+	["Cotton Palm", 0, "ward", 19, 4.14, 33, 27, 1.16], # 5
+	["Mountain-Splitting Palm", 0, "burst", 21, 1.14, 35, 27, 1.21], # 6
+	["River-Diverting Palm", 0, "purge", 24, 1.26, 40, 26, 1.26], # 7
+	["Buddha's Five Fingers", 0, "fan", 26, 1.38, 43, 26, 1.31], # 8
+	["Tathagata Palm", 0, "burst", 28, 1.49, 46, 26, 1.37], # 9
+	["Empty Fist", 0, "bolt", 31, 1.61, 50, 25, 1.42], # 10
+	["Hundred-Step Fist", 0, "bolt", 33, 1.73, 53, 25, 1.47], # 11
+	["Heart-Shattering Fist", 0, "stun", 36, 1.85, 57, 24, 1.52], # 12
+	["Dragon-Tiger Fist", 0, "fan", 38, 1.96, 60, 24, 1.58], # 13
+	["Drunken Fist Qi", 0, "blink", 41, 6.71, 64, 23, 1.63], # 14
+	["Thousand Hands Guanyin", 0, "fan", 43, 2.2, 67, 23, 1.68], # 15
+	["Sword Qi Thread", 1, "bolt", 9, 0.55, 18, 30, 0.95], # 16
+	["Flying Sword", 1, "hunt", 13, 0.73, 24, 29, 1.03], # 17
+	["Sword Light Split", 1, "fan", 17, 0.92, 30, 29, 1.11], # 18
+	["Ten Thousand Swords Return to Origin", 1, "fan", 20, 1.1, 34, 28, 1.19], # 19
+	["Azure Crane Sword Song", 1, "hunt", 24, 1.28, 40, 27, 1.27], # 20
+	["Falling Leaf Sword", 1, "fan", 28, 1.47, 46, 27, 1.36], # 21
+	["Heart Sword", 1, "stun", 32, 1.65, 51, 26, 1.44], # 22
+	["Sword Domain", 1, "nova", 35, 1.83, 56, 25, 1.52], # 23
+	["One Sword Breaks Ten Thousand Laws", 1, "purge", 39, 2.02, 62, 25, 1.6], # 24
+	["Nameless Sword", 1, "bolt", 43, 2.2, 67, 24, 1.68], # 25
+	["Ember Palm", 2, "burn", 9, 0.55, 18, 31, 0.95], # 26
+	["Fireball Talisman", 2, "burst", 14, 0.79, 25, 30, 1.05], # 27
+	["Flame Serpent", 2, "burnfan", 19, 1.02, 33, 29, 1.16], # 28
+	["Vermilion Bird Wings", 2, "haste", 24, 4.71, 40, 28, 1.26], # 29
+	["Nine Suns True Fire", 2, "nova", 28, 1.49, 46, 28, 1.37], # 30
+	["Phoenix Rebirth Flame", 2, "rebirth", 60, 19, 53, 27, 1.47], # 31
+	["Burning Heaven Furnace", 2, "burnnova", 38, 1.96, 60, 26, 1.58], # 32
+	["Ashes to Ashes", 2, "burn", 43, 2.2, 67, 25, 1.68], # 33
+	["Water Arrow", 3, "bolt", 9, 0.55, 18, 32, 0.95], # 34
+	["Mist Step Veil", 3, "blink", 14, 3.57, 25, 31, 1.05], # 35
+	["River Dragon Coil", 3, "root", 19, 1.02, 33, 30, 1.16], # 36
+	["Frost Palm", 3, "freeze", 24, 1.26, 40, 29, 1.26], # 37
+	["Thousand Ice Needles", 3, "fan", 28, 1.49, 46, 29, 1.37], # 38
+	["Frozen River Seal", 3, "freeze", 33, 1.73, 53, 28, 1.47], # 39
+	["Black Tortoise Shell", 3, "ward", 38, 6.43, 60, 27, 1.58], # 40
+	["Absolute Zero Domain", 3, "frostnova", 43, 2.2, 67, 26, 1.68], # 41
+	["Vine Snare", 4, "root", 9, 0.55, 18, 29, 0.95], # 42
+	["Thorn Rain", 4, "fan", 14, 0.79, 25, 28, 1.05], # 43
+	["Healing Spring Palm", 4, "heal", 19, 4.14, 33, 27, 1.16], # 44
+	["Hundred Flowers Bloom", 4, "bloom", 24, 4.71, 40, 26, 1.26], # 45
+	["Poison Mist Palm", 4, "venom", 28, 1.49, 46, 26, 1.37], # 46
+	["Five Poisons Heart Sutra", 4, "venom", 33, 1.73, 53, 25, 1.47], # 47
+	["Withering Touch", 4, "drain", 38, 1.96, 60, 24, 1.58], # 48
+	["World Tree Roots", 4, "roots", 43, 2.2, 67, 23, 1.68], # 49
+	["Stone Skin", 5, "ward", 9, 3.0, 18, 30, 0.95], # 50
+	["Earth Spike", 5, "burst", 14, 0.79, 25, 29, 1.05], # 51
+	["Iron Shirt", 5, "ward", 19, 4.14, 33, 28, 1.16], # 52
+	["Golden Bell Cover", 5, "reflect", 24, 4.71, 40, 27, 1.26], # 53
+	["Mountain Press", 5, "stun", 28, 1.49, 46, 27, 1.37], # 54
+	["Earthquake Stomp", 5, "nova", 33, 1.73, 53, 26, 1.47], # 55
+	["Adamantine Body", 5, "ward", 38, 6.43, 60, 25, 1.58], # 56
+	["City-Wall Palm", 5, "push", 43, 2.2, 67, 24, 1.68], # 57
+	["Wind Blade", 6, "bolt", 9, 0.55, 18, 31, 0.95], # 58
+	["Gale Palm", 6, "push", 14, 0.79, 25, 30, 1.05], # 59
+	["Tornado Step", 6, "blink", 19, 4.14, 33, 29, 1.16], # 60
+	["Thunder Palm", 6, "chain", 24, 1.26, 40, 28, 1.26], # 61
+	["Lightning Step", 6, "blink", 28, 5.29, 46, 28, 1.37], # 62
+	["Heavenly Tribulation Lightning", 6, "chain", 33, 1.73, 53, 27, 1.47], # 63
+	["Purple Lightning Divine Eye", 6, "stun", 38, 1.96, 60, 26, 1.58], # 64
+	["Storm Domain", 6, "nova", 43, 2.2, 67, 25, 1.68], # 65
+	["Light Body Technique", 7, "haste", 9, 3.0, 18, 32, 0.95], # 66
+	["Grass-Floating Step", 7, "leap", 14, 3.57, 25, 31, 1.05], # 67
+	["Water-Walking Step", 7, "haste", 19, 4.14, 33, 30, 1.16], # 68
+	["Cloud Ladder", 7, "leap", 24, 4.71, 40, 29, 1.26], # 69
+	["Phantom Step", 7, "blink", 28, 5.29, 46, 29, 1.37], # 70
+	["Shrinking Earth", 7, "blink", 33, 5.86, 53, 28, 1.47], # 71
+	["Instant Transmission", 7, "blink", 38, 6.43, 60, 27, 1.58], # 72
+	["Void Walk", 7, "phase", 43, 7.0, 67, 26, 1.68], # 73
+	["Qi Transfusion", 8, "focus", 0, 9, 18, 29, 0.95], # 74
+	["Bone-Setting Palm", 8, "heal", 15, 3.67, 27, 28, 1.07], # 75
+	["Purifying Light", 8, "cleanse", 20, 4.33, 34, 27, 1.19], # 76
+	["Spring Rain Revival", 8, "bloom", 26, 5.0, 43, 26, 1.31], # 77
+	["Nine Needles of Resurrection", 8, "rebirth", 60, 19, 51, 25, 1.44], # 78
+	["Life-Extending Palm", 8, "heal", 37, 6.33, 59, 24, 1.56], # 79
+	["Rebirth Nirvana", 8, "rebirth", 60, 19, 67, 23, 1.68], # 80
+	["Immobilize Talisman", 9, "root", 9, 0.55, 18, 30, 0.95], # 81
+	["Explosive Talisman", 9, "burst", 14, 0.79, 25, 29, 1.05], # 82
+	["Spirit-Sealing Talisman", 9, "stun", 19, 1.02, 33, 28, 1.16], # 83
+	["Eight Trigrams Formation", 9, "ward", 24, 4.71, 40, 27, 1.26], # 84
+	["Five Elements Lock", 9, "roots", 28, 1.49, 46, 27, 1.37], # 85
+	["Heaven-Sealing Formation", 9, "purge", 33, 1.73, 53, 26, 1.47], # 86
+	["Soul-Binding Chain", 9, "root", 38, 1.96, 60, 25, 1.58], # 87
+	["Karma Seal", 9, "reflect", 43, 7.0, 67, 24, 1.68], # 88
+	["Soul Shock", 10, "stun", 9, 0.55, 18, 31, 0.95], # 89
+	["Dream Invasion", 10, "root", 15, 0.82, 27, 30, 1.07], # 90
+	["Memory Erasure Palm", 10, "stun", 20, 1.1, 34, 29, 1.19], # 91
+	["Heart Demon Illusion", 10, "decoy", 26, 5.0, 43, 28, 1.31], # 92
+	["Soul Search", 10, "mark", 32, 1.65, 51, 27, 1.44], # 93
+	["Heavenly Eye", 10, "sight", 37, 6.33, 59, 26, 1.56], # 94
+	["Past-Life Vision", 10, "slow", 43, 7.0, 67, 25, 1.68], # 95
+	["Blood Burning Art", 11, "fury", 9, 3.0, 18, 32, 0.95], # 96
+	["Corpse Puppet Control", 11, "decoy", 14, 3.57, 25, 31, 1.05], # 97
+	["Soul Devouring", 11, "drain", 19, 1.02, 33, 30, 1.16], # 98
+	["Heavenly Demon Disintegration", 11, "sacrifice", 24, 1.26, 40, 29, 1.26], # 99
+	["Borrowed Blood Sutra", 11, "drain", 28, 1.49, 46, 29, 1.37], # 100
+	["Stolen Names Curse", 11, "venom", 33, 1.73, 53, 28, 1.47], # 101
+	["Returning Dead Ledger", 11, "rebirth", 60, 19, 60, 27, 1.58], # 102
+	["Unjust Heaven Palm", 11, "burst", 43, 2.2, 67, 26, 1.68], # 103
+	["Starlight Palm", 12, "bolt", 23, 0.55, 38, 29, 0.95], # 104
+	["Moon-Kissed Soul Rose Bloom", 12, "bloom", 28, 3.57, 46, 28, 1.05], # 105
+	["Celestial Meridian Awakening", 12, "focus", 0, 9, 53, 27, 1.16], # 106
+	["Nine Heavens Thunder", 12, "chain", 38, 1.26, 60, 26, 1.26], # 107
+	["Ascension Gate Opening", 12, "nova", 42, 1.49, 66, 26, 1.37], # 108
+	["Heaven's Audit", 12, "purge", 47, 1.73, 73, 25, 1.47], # 109
+	["Breaking the Sky", 12, "burst", 52, 1.96, 80, 24, 1.58], # 110
+	["Beyond the Nine Heavens", 12, "nova", 57, 2.2, 88, 23, 1.68], # 111
+	["Dust-Cleaning Art", 13, "clean", 9, 3.0, 18, 30, 0.95], # 112
+	["Fire-Lighting Finger", 13, "burn", 13, 0.76, 24, 29, 1.04], # 113
+	["Water-Condensing Palm", 13, "focus", 0, 9, 31, 28, 1.13], # 114
+	["Voice Transmission", 13, "decoy", 22, 4.5, 37, 28, 1.22], # 115
+	["Night Vision Eyes", 13, "sight", 26, 5.0, 43, 27, 1.31], # 116
+	["Breath-Holding Art", 13, "focus", 0, 9, 48, 26, 1.41], # 117
+	["Weight-Reducing Talisman", 13, "haste", 34, 6.0, 54, 26, 1.5], # 118
+	["Spirit Beast Taming Whistle", 13, "decoy", 39, 6.5, 62, 25, 1.59], # 119
+	["Drunkard's Sobering Palm", 13, "cleanse", 43, 7.0, 67, 24, 1.68], # 120
+]
+
+const EFFECTS = {
+	"bolt":"A focused shot along the crosshair.",
+	"push":"A heavy hit knocks the target back.",
+	"ward":"Block incoming hits for a short time.",
+	"burst":"Explodes on impact, hitting nearby spirits.",
+	"purge":"Scatter enemy bolts and strike nearby foes.",
+	"fan":"Fire five shots in a spreading arc.",
+	"stun":"Interrupt and stun the target on impact.",
+	"blink":"Blink forward through danger.",
+	"hunt":"A guided blade turns toward the nearest spirit.",
+	"nova":"Strike every enemy within 12 metres.",
+	"burn":"Hit a spirit and set it ablaze.",
+	"burnfan":"Spread five burning projectiles.",
+	"haste":"Increase running speed for six seconds.",
+	"rebirth":"Survive one lethal hit within 15 seconds.",
+	"burnnova":"Ignite every spirit within 12 metres.",
+	"root":"Bind a target in place and stop its attack.",
+	"freeze":"Freeze a spirit and interrupt its attack.",
+	"frostnova":"Freeze nearby spirits in a 12 m radius.",
+	"heal":"Recover lost spirit points.",
+	"bloom":"Heal and send a damaging pulse outward.",
+	"venom":"Poison the target for six seconds.",
+	"drain":"Restore one spirit point on a direct hit.",
+	"roots":"Bind every spirit within 12 metres.",
+	"reflect":"Turn incoming bolts into counterattacks.",
+	"chain":"Lightning jumps from the target to nearby foes.",
+	"leap":"Launch into a high, protected jump.",
+	"phase":"Dash forward with extended protection.",
+	"focus":"Restore 35 qi immediately.",
+	"cleanse":"Dispel hostile bolts and restore one spirit.",
+	"decoy":"Distract enemies with a spirit double.",
+	"mark":"Expose the target to stronger follow-up hits.",
+	"sight":"Reveal enemies and boost damage for six seconds.",
+	"slow":"Slow enemies and their bolts for five seconds.",
+	"fury":"Spend one spirit to empower attacks for eight seconds.",
+	"sacrifice":"Spend one spirit for a powerful blast.",
+	"clean":"Sweep away all incoming projectiles."
+}
+
+var known:Dictionary={1:true,2:true,3:true}
+var slots:Array=[1,2,3]
+var file:="user://nine_provinces_spells.cfg"
+
+func restore():
+	var cfg:=ConfigFile.new()
+	if cfg.load(file)!=OK: return
+	var unlocked=cfg.get_value("spells","known",[])
+	if unlocked is Array:
+		for id in unlocked:
+			if id is int and id>0 and id<DATA.size(): known[id]=true
+	var equipped=cfg.get_value("spells","slots",[])
+	if equipped is Array and equipped.size()==3:
+		var unique:={}
+		for id in equipped:
+			if id is int and known.has(id): unique[id]=true
+		if unique.size()==3: slots=equipped.duplicate()
+
+func save() -> bool:
+	var cfg:=ConfigFile.new()
+	cfg.set_value("spells","known",known.keys())
+	cfg.set_value("spells","slots",slots)
+	return cfg.save(file)==OK
+
+# Teachers, books and realm changes can all call this without the debug UI.
+func learn(id:int) -> bool:
+	if id<=0 or id>=DATA.size(): return false
+	known[id]=true
+	return save()
+
+func equip(id:int,slot:int) -> bool:
+	if not known.has(id) or slot<0 or slot>=3: return false
+	var previous:=slots.find(id)
+	if previous>=0: slots[previous]=slots[slot]
+	slots[slot]=id
+	return save()

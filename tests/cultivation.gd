@@ -49,7 +49,7 @@ func duel():
 		press(KEY_SHIFT,true)
 		if danger: press(KEY_SPACE)
 		for sk in [3,2,1]:
-			if f.qi>=f.COST[sk] and f.timers[sk]<=0:
+			if f.qi>=f.book.DATA[sk][3] and f.timers[sk]<=0:
 				press(KEY_1+sk-1)
 				press(KEY_F)
 				break

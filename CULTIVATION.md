@@ -39,3 +39,19 @@ Press **Enter** to cross into a separate first-person arena. The map stays pause
 Each encounter starts with 100 qi and five spirit points. Qi regenerates at 11 per second. Sidestep the red blade path, jump above a guard's shockwave and dodge the seer's volley along the gold lines. Later guardians switch attacks and bring allies. These palm techniques are available inside the spiritual plane.
 
 Run `godot --headless --script tests/spirit_travel.gd` to check the round trip from the map.
+
+## Debug technique archive
+
+Press **B** from the map, cultivation screen or spiritual plane to pause and browse. In a shop, B still buys merchandise. The archive follows the 120 IDs and 14 schools in `docs/spell-names-v0.1.md`.
+
+- **Left / Right** selects a school. **Up / Down** or the mouse wheel selects a technique.
+- **Enter** learns the selected spell. **L** unlocks the full catalog for testing.
+- **1 / 2 / 3** assigns a learned spell to a slot. An already equipped spell swaps places.
+- **R** restores the original three palms and keeps all learned spells.
+- **B / Esc** closes the archive. During fights select a slot with **1–3**, then click or press **F**.
+
+Learned techniques and equipped slots persist in `user://nine_provinces_spells.cfg`. Cooldowns follow each spell across slot changes. The debug screen is the only learning source for now. Future teachers, manuals and breakthroughs can call `spellbook.book.learn(id)` directly.
+
+These are spiritual-plane prototypes. The spell list supplies names and order. The costs, powers and 36 shared effect types are provisional. Utility and support spells have combat interpretations, such as a decoy for Voice Transmission. They do not affect the overworld.
+
+Run `godot --headless --script tests/spells.gd` to validate the catalog and casting.

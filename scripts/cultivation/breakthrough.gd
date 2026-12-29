@@ -9,6 +9,7 @@ const RED=Color("ff8368")
 const MID=Vector2(600,343)
 const FIGURE=preload("res://assets/characters/straw_hat_wanderer.png")
 const SpiritPlane=preload("res://scripts/cultivation/spirit_plane.gd")
+var spellbook:Control
 var fight:SpiritPlane
 enum Mode { READY, PLAY, LOST, VISION, WON, CHALLENGE, FIGHT }
 
@@ -19,6 +20,7 @@ func challenge(direct:=false):
 	var rank:=realm if practice<0 else (practice if major else practice-6)
 	fight=SpiritPlane.new(mini(6,rank),major)
 	fight.direct=direct
+	if spellbook!=null: fight.book=spellbook.book
 	mode=Mode.CHALLENGE
 var mode:=Mode.READY
 var realm:=0
@@ -142,7 +144,7 @@ func handle(event:InputEvent):
 		trial.key(code,event.pressed)
 
 func _process(delta:float):
-	if not visible: return
+	if not visible or (spellbook!=null and spellbook.visible): return
 	clock+=delta
 	if mode==Mode.PLAY:
 		trial.tick(minf(delta,.08))
@@ -197,8 +199,10 @@ func _draw():
 		text_at("The spiritual plane opens",186,36,GOLD)
 		text_at(SpiritPlane.NAMES[fight.tier] if major else "Restless shades",263,34,RED)
 		text_at("WASD   Move      Mouse   Aim      Shift   Sprint      Space   Jump",352,22)
-		text_at("1   Palm Strike          2   Qi Palm Wave          3   Heavenly Palm",402,21)
-		text_at("Left click or F to cast. Sidestep charges and jump over shockwaves.",440,21)
+		var slots:=PackedStringArray()
+		for i in 3: slots.append("%d   %s"%[i+1,fight.book.DATA[fight.book.slots[i]][0]])
+		text_at("      ".join(slots),402,17)
+		text_at("B   Learn and equip spells      Left click or F   Cast",440,21)
 		text_at("Enter   Cross the veil          Esc   Retreat",609,24,JADE)
 		return
 	if mode==Mode.FIGHT:

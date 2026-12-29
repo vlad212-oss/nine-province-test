@@ -1,0 +1,114 @@
+extends Control
+const Book=preload("res://scripts/spells/catalog.gd")
+const GOLD=Color("f2c37a")
+const PALE=Color("f4ebd8")
+const DIM=Color("95aaa9")
+const JADE=Color("72e4c2")
+var book:=Book.new()
+var school:=0
+var id:=1
+var previous_mouse:int
+var note:=""
+
+func _ready():
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	book.restore()
+	hide()
+
+func open():
+	previous_mouse=Input.mouse_mode
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	note=""
+	show()
+	queue_redraw()
+
+func select_school(index:int):
+	school=posmod(index,Book.SCHOOLS.size())
+	id=Book.SCHOOLS[school][1]
+	note=""
+
+func bind_slot(slot:int):
+	if not book.known.has(id):
+		note="Learn this technique first."
+		return
+	note="Equipped in slot %d."%(slot+1) if book.equip(id,slot) else "Could not save changes."
+
+func handle(event:InputEvent):
+	var group:Array=Book.SCHOOLS[school]
+	var key:=0
+	if event is InputEventMouseButton and event.pressed:
+		var p:Vector2=event.position*Vector2(1200,720)/size
+		if event.button_index==MOUSE_BUTTON_WHEEL_UP: key=KEY_UP
+		elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN: key=KEY_DOWN
+		elif event.button_index==MOUSE_BUTTON_LEFT:
+			if p.y>=146 and p.y<566 and p.x<330:
+				select_school(int((p.y-146)/30))
+			elif p.y>=146 and p.y<596 and p.x>=330 and p.x<745:
+				id=mini(group[2],group[1]+int((p.y-146)/30))
+				note=""
+			elif p.y>=602 and p.y<652: bind_slot(clampi(int(p.x/400),0,2))
+			elif p.x>760 and p.y>=443 and p.y<=486: key=KEY_ENTER
+			elif p.x>760 and p.y>=490 and p.y<=536: key=KEY_L
+			elif p.y<90 and p.x>1060: key=KEY_ESCAPE
+	elif event is InputEventKey and event.pressed and not event.echo:
+		key=event.physical_keycode
+	else: return
+	match key:
+		KEY_B,KEY_ESCAPE:
+			hide()
+			Input.mouse_mode=previous_mouse
+		KEY_LEFT,KEY_RIGHT: select_school(school+(1 if key==KEY_RIGHT else -1))
+		KEY_UP,KEY_DOWN:
+			id=wrapi(id+(1 if key==KEY_DOWN else -1),group[1],group[2]+1)
+			note=""
+		KEY_ENTER,KEY_KP_ENTER: note="Technique learned." if book.learn(id) else "Could not save changes."
+		KEY_L:
+			for n in range(1,Book.DATA.size()): book.known[n]=true
+			note="All techniques learned." if book.save() else "Could not save changes."
+		KEY_1,KEY_2,KEY_3: bind_slot(key-KEY_1)
+		KEY_R:
+			book.slots=[1,2,3]
+			note="Original palms equipped." if book.save() else "Could not save changes."
+	queue_redraw()
+
+func line(s:String,x:int,y:int,px:int,col:Color=PALE,width:=390):
+	var font:=ThemeDB.fallback_font
+	while px>11 and font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>width: px-=1
+	draw_string(font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,width,px,col)
+
+func _draw():
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
+	draw_rect(Rect2(0,0,1200,720),Color("0c1922fc"))
+	draw_rect(Rect2(22,20,1156,680),Color("786346"),false,1)
+	line("Technique archive",52,78,36,GOLD)
+	line("DEBUG    /    %d of 120 learned"%book.known.size(),473,74,18,JADE)
+	line("B   Close",1070,72,17,DIM)
+	line("SCHOOLS",52,127,16,DIM)
+	line("TECHNIQUES",353,127,16,DIM)
+	line("SPIRIT PLANE",774,127,16,DIM)
+	for row in Book.SCHOOLS.size():
+		var g:Array=Book.SCHOOLS[row]
+		if school==row: draw_rect(Rect2(44,146+row*30,280,29),Color("244241"))
+		line(g[0],53,167+row*30,17,g[3] if school==row else DIM,267)
+	var group:Array=Book.SCHOOLS[school]
+	for n in range(group[1],group[2]+1):
+		var y:int=146+(n-group[1])*30
+		if n==id: draw_rect(Rect2(340,y,396,29),Color("3b3830"))
+		var slot:=book.slots.find(n)
+		line(str(slot+1) if slot>=0 else ("+" if book.known.has(n) else "·"),352,y+21,18,JADE)
+		line(Book.DATA[n][0],381,y+21,18,GOLD if n==id else (PALE if book.known.has(n) else DIM),350)
+	var entry:Array=Book.DATA[id]
+	line(entry[0],774,183,26,group[3],370)
+	line("Learned" if book.known.has(id) else "Unlearned",774,222,18,JADE if book.known.has(id) else GOLD)
+	line("%d qi     /     %.2f s cooldown"%[entry[3],entry[4]],774,266,20)
+	draw_multiline_string(ThemeDB.fallback_font,Vector2(774,318),Book.EFFECTS[entry[2]],HORIZONTAL_ALIGNMENT_LEFT,357,19,-1,DIM)
+	for i in 2:
+		draw_rect(Rect2(770,443+49*i,374,41),Color("284546") if i==0 else Color("27323b"))
+		line("Enter     Learn selected" if i==0 else "L           Learn all 120",790,470+49*i,18,PALE)
+	line(note,774,568,17,GOLD)
+	for i in 3:
+		var x:=40+i*380
+		draw_rect(Rect2(x,602,360,48),Color("1b3337"))
+		line("%d    %s"%[i+1,Book.DATA[book.slots[i]][0]],x+14,633,19,JADE,333)
+	line("← →   School       ↑ ↓   Technique       1 / 2 / 3   Equip selected       R   Restore palms       Esc   Close",52,685,17,DIM,1090)
