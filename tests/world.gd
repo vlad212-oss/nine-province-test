@@ -72,12 +72,28 @@ func run():
 	for gate in g.gate_sites:
 		var p:Vector2=gate[1]
 		if g.road_distance(p)>.01 or g._river_distance(p.x,p.y)<35: failed=true
-	for i in g.roads.size():
-		var a:Array=g.roads[i]
-		for j in i:
-			var b:Array=g.roads[j]
-			if a[0] in b or a[1] in b: continue
-			if Geometry2D.segment_intersects_segment(a[0],a[1],b[0],b[1])!=null: failed=true
+	# Roads may bend, but they only meet in towns and never loop over themselves.
+	var steep_roads:=0
+	for i in g.road_lines.size():
+		var pair:Array=g.road_lines[i][0]
+		var line:PackedVector2Array=g.road_lines[i][1]
+		if line[0]!=Vector2(g.Towns.TOWNS[pair[0]][4],g.Towns.TOWNS[pair[0]][5]): failed=true
+		if line[-1]!=Vector2(g.Towns.TOWNS[pair[1]][4],g.Towns.TOWNS[pair[1]][5]): failed=true
+		if g._line_grade(line)>.8: steep_roads+=1
+		for k in line.size()-1:
+			for n in range(k+2,line.size()-1):
+				if Geometry2D.segment_intersects_segment(line[k],line[k+1],line[n],line[n+1])!=null:
+					print("Road loops: ",g.Towns.TOWNS[pair[0]][0]," to ",g.Towns.TOWNS[pair[1]][0])
+					failed=true
+			for j in i:
+				var other:PackedVector2Array=g.road_lines[j][1]
+				for n in other.size()-1:
+					if line[k]==other[n] or line[k]==other[n+1] or line[k+1]==other[n] or line[k+1]==other[n+1]: continue
+					if Geometry2D.segment_intersects_segment(line[k],line[k+1],other[n],other[n+1])!=null:
+						print("Roads cross: ",g.Towns.TOWNS[pair[0]][0]," to ",g.Towns.TOWNS[pair[1]][0])
+						failed=true
+	print("Very steep roads ",steep_roads)
+	if steep_roads>10: failed=true
 	print("Min angle ",tightest," spacing ",spacing," gates ",g.gate_sites.size())
 	if tightest<30 or spacing<15.99 or g.gate_sites.size()!=2*g.town_links.size(): failed=true
 	g._toggle_mode()
@@ -85,6 +101,15 @@ func run():
 	print("player ",g.player_pos," nearest ",g._nearest_town(g.player_pos))
 	if reached.size()!=180 or total!=12960 or g.bridge_sites.is_empty() or g.tree_count==0 or g.lantern_points.is_empty():
 		failed=true
+	if g.place_sites.size()!=54: failed=true
+	for place in g.place_sites:
+		var p:=Vector2(place[3].x,place[3].z)
+		if absf(p.x)>g.WORLD_W*.5 or absf(p.y)>g.WORLD_H*.5: failed=true
+		if place[1]=="river": continue
+		for t in g.Towns.TOWNS:
+			if p.distance_to(Vector2(t[4],t[5]))<g.TIER_FOOTPRINT[t[2]]*.5+20:
+				print(place[0]," is inside ",t[0])
+				failed=true
 	if g.channels.size()!=13: failed=true
 	for i in g.channels.size():
 		var length:=0.0
@@ -151,8 +176,20 @@ func run():
 			highest=maxf(highest,v.y)
 	if not is_finite(lowest) or lowest<500 or highest>1550: failed=true
 	print("Outer range ",lowest," to ",highest," m")
-	for t in g.Towns.TOWNS:
-		if absf(g.height_at(t[4],t[5])-maxf(5,g._raw_height(t[4],t[5])))>.01: failed=true
+	# Rivers fall towards the mouth. The coarse terrain grid allows small ripples.
+	for i in g.channels.size():
+		var line:PackedVector2Array=g.channels[i]
+		var downhill:bool=g.water_levels[i][0]>=g.water_levels[i][-1]
+		var low:=INF
+		var climb:=0.0
+		for j in line.size():
+			var p:=line[j if downhill else line.size()-1-j]
+			var y:float=g.height_at(p.x,p.y)
+			low=minf(low,y)
+			climb=maxf(climb,y-low)
+		if climb>12:
+			print("River ",i," climbs ",climb," m")
+			failed=true
 	for lake in g.LAKES:
 		var c:Vector2=lake[0]
 		var margin:=INF
@@ -176,5 +213,36 @@ func run():
 		for dx in [-55,0,55]:
 			for dz in [-58,0,58]:
 				if absf(g.height_at(c.x+dx,c.y-signf(c.y)*920+dz)-lake[1]-15)>.1: failed=true
+	# Solid buildings, open gates and reachable shop counters.
+	var into_house:=0
+	for site in market.sites:
+		var tr:Transform3D=site[1]
+		var front:Vector3=site[2]
+		var from:=Vector2(front.x,front.z)
+		if g.overlap(from)>.01:
+			print("Blocked shop front in ",g.Towns.TOWNS[site[3]][0])
+			failed=true
+		var end:Vector2=g.slide(from,Vector2(tr.origin.x,tr.origin.z))
+		if g.overlap(end)>.02 or end.distance_to(Vector2(tr.origin.x,tr.origin.z))<2.5: into_house+=1
+	if into_house>0:
+		print("Walked into shops: ",into_house)
+		failed=true
+	for gate in g.gate_sites:
+		var centre:=Vector2(g.Towns.TOWNS[gate[0]][4],g.Towns.TOWNS[gate[0]][5])
+		var out:Vector2=centre.direction_to(gate[1])
+		for lane in [-2,0,2]:
+			var goal:Vector2=gate[1]+out*8+out.orthogonal()*lane
+			if g.slide(goal-out*16,goal).distance_to(goal)>.05:
+				print("Gate blocked in ",g.Towns.TOWNS[gate[0]][0])
+				failed=true
+	for ti in g.ports:
+		var tr:Transform3D=g.ports[ti]
+		var shore:=tr*Vector3(0,0,-3.5)
+		var deck_end:=tr*Vector3(0,0,8)
+		var goal:=Vector2(deck_end.x,deck_end.z)
+		if g.slide(Vector2(shore.x,shore.z),goal).distance_to(goal)>.1:
+			print("Dock blocked in ",g.Towns.TOWNS[ti][0])
+			failed=true
+	print("Solid cells ",g.solids.size())
 	if failed: push_error("Generated world check failed")
 	quit(1 if failed else 0)

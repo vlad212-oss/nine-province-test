@@ -12,6 +12,7 @@ extends Node
 ## vertex-colour terrain and the dusk grade. 60 FPS cap, F2 FPS counter.
 
 const Towns := preload("res://scripts/towns.gd")
+const Places := preload("res://scripts/places.gd")
 
 const WORLD_W := 24900.0
 const WORLD_H := 18000.0
@@ -31,7 +32,7 @@ const PROVINCE_AMP := {
 
 # Rivers as world-space polylines (x east, z south). Xisha's is a dry bed.
 const RIVERS := [
-	[Vector2(-900, 1700), Vector2(700, 2550), Vector2(2200, 3300), Vector2(3650, 4050), Vector2(5700, 4750), Vector2(8300, 4300), Vector2(11200, 3900)], # Azure River
+	[Vector2(-900, 1700), Vector2(-600, 3000), Vector2(300, 3560), Vector2(1250, 3400), Vector2(2250, 3870), Vector2(3650, 4050), Vector2(5700, 4750), Vector2(8300, 4300), Vector2(11200, 3900)], # Azure River
 	[Vector2(-600, -4300), Vector2(-50, -2650), Vector2(600, -1200), Vector2(1450, 250), Vector2(2250, 1650)], # Yellow Silt River
 	[Vector2(6700, 500), Vector2(8200, 1350), Vector2(9750, 2200), Vector2(12000, 3050)], # Donghai river to the sea
 	[Vector2(-2700, 3700), Vector2(-1810, 5150), Vector2(-1450, 6950), Vector2(-650, 8900)], # Nanling river
@@ -105,6 +106,7 @@ func _ready() -> void:
 	world.add_child(population)
 	_build_trees()
 	_build_labels()
+	_build_places()
 	_build_hud()
 	add_child(market)
 	var overlay:=CanvasLayer.new()
@@ -206,10 +208,25 @@ func _gauss(x: float, z: float, cx: float, cz: float, sigma: float, amp: float) 
 var channels:Array=[]
 var river_cells:Dictionary={}
 
+# Lets the Azure River change course without moving the bends of the others.
+const OTHER_RIVERS_STATE := 1867404633163452605
+
+## Bends a channel around a town square it would otherwise run through.
+func _avoid_squares(p:Vector2) -> Vector2:
+	for t in Towns.TOWNS:
+		if t[0] not in RIVERSIDE_TOWNS: continue
+		var centre:=Vector2(t[4],t[5])
+		var distance:=p.distance_to(centre)
+		if distance>0 and distance<190: return centre+(p-centre)/distance*lerpf(66,190,distance/190)
+	return p
+
+const RIVERSIDE_TOWNS := ["Horse Fort","Pinecrown City"]
+
 func _trace_rivers():
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=9615
 	for route in RIVERS.slice(0,-1):
+		if route==RIVERS[1]: rng.state=OTHER_RIVERS_STATE
 		var knots:=PackedVector2Array([route[0]])
 		var direction:=1.0
 		for j in route.size()-1:
@@ -229,6 +246,7 @@ func _trace_rivers():
 			var n:=ceili(a.distance_to(b)/40)
 			for k in range(1,n+1):
 				var point:=a.cubic_interpolate(b,knots[maxi(j-1,0)],knots[mini(j+2,knots.size()-1)],float(k)/n)
+				point=_avoid_squares(point)
 				var prev:=line[-1]
 				line.append(point)
 				var low:=((prev.min(point)-Vector2.ONE*150)/256).floor()
@@ -246,6 +264,112 @@ func _river_distance(x:float,z:float) -> float:
 	for segment in river_cells.get(Vector2i(floori(x/256),floori(z/256)),[]):
 		best=minf(best,p.distance_to(Geometry2D.get_closest_point_to_segment(p,segment[0],segment[1])))
 	return best
+
+# Water level per channel point. It only ever falls towards the mouth.
+const VALLEY_REACH := 560.0   # metres from the water that a valley can shape
+const BANK := 70.0            # flat river bed; wider than half a terrain cell
+var water_levels:Array=[]
+var valley_cells:Dictionary={}
+
+func _level_rivers():
+	for i in channels.size():
+		var line:PackedVector2Array=channels[i]
+		var ground:=PackedFloat32Array()
+		for p in line: ground.append(_natural_height(p.x,p.y))
+		# Flow in whichever direction needs the shallower valley.
+		var down:=_running_low(ground,false)
+		var up:=_running_low(ground,true)
+		var cut_down:=0.0
+		var cut_up:=0.0
+		for j in ground.size():
+			cut_down=maxf(cut_down,ground[j]-down[j])
+			cut_up=maxf(cut_up,ground[j]-up[j])
+		var level:=down if cut_down<=cut_up else up
+		# Water lies still while it passes a town, so the streets can be level.
+		for t in Towns.TOWNS:
+			var inside:=[]
+			for j in line.size():
+				if line[j].distance_to(Vector2(t[4],t[5]))<float(TIER_FOOTPRINT[t[2]])*.5+110: inside.append(j)
+			if inside.is_empty(): continue
+			var still:=INF
+			for j in inside: still=minf(still,level[j])
+			for j in inside: level[j]=still
+			# Keep falling: nothing downstream may be higher.
+			level=_running_low(level,cut_down>cut_up)
+		# A tributary meets the main river at the main river's level.
+		var last:=level.size()-1
+		for main in i:
+			for end in [0,last]:
+				for j in channels[main].size():
+					if channels[main][j].distance_to(line[end])>1: continue
+					var meet:float=water_levels[main][j]
+					for k in level.size():
+						level[k]=maxf(level[k],meet)
+						var away:=absf(k-end)*40.0
+						level[k]=minf(level[k],meet+away*.25)
+		water_levels.append(level)
+		for j in last:
+			var a:=line[j]
+			var b:=line[j+1]
+			var low:=((a.min(b)-Vector2.ONE*VALLEY_REACH)/256).floor()
+			var high:=((a.max(b)+Vector2.ONE*VALLEY_REACH)/256).floor()
+			for x in range(int(low.x),int(high.x)+1):
+				for z in range(int(low.y),int(high.y)+1):
+					var cell:=Vector2i(x,z)
+					if not valley_cells.has(cell): valley_cells[cell]=[]
+					valley_cells[cell].append([a,b,level[j],level[j+1]])
+
+func _running_low(ground:PackedFloat32Array,reverse:bool) -> PackedFloat32Array:
+	var level:=ground.duplicate()
+	var last:=level.size()-1
+	for j in range(1,level.size()):
+		if reverse: level[last-j]=minf(level[last-j],level[last-j+1])
+		else: level[j]=minf(level[j],level[j-1])
+	return level
+
+## Distance to the nearest water, its level, and the valley ceiling here.
+func _valley(x:float,z:float) -> Vector3:
+	var p:=Vector2(x,z)
+	var best:=Vector3(INF,0,INF)
+	for s in valley_cells.get(Vector2i(floori(x/256),floori(z/256)),[]):
+		var a:Vector2=s[0]
+		var ab:Vector2=s[1]-a
+		var t:=clampf((p-a).dot(ab)/maxf(ab.length_squared(),.001),0,1)
+		var distance:=p.distance_to(a+ab*t)
+		var level:=lerpf(s[2],s[3],t)
+		if distance<best.x:
+			best.x=distance
+			best.y=level
+		best.z=minf(best.z,level+maxf(0,distance-BANK)*.75)
+	return best
+
+## Cuts a level bed with sloping valley sides into the natural ground.
+func _river_shape(x:float,z:float,h:float) -> float:
+	var v:=_valley(x,z)
+	if v.x==INF: return h
+	h=lerpf(minf(h,v.z),h,smoothstep(VALLEY_REACH*.75,VALLEY_REACH,v.x))
+	return lerpf(v.y,h,smoothstep(BANK,BANK*2.4,v.x))
+
+## Ground before rivers and settlements are cut into it.
+func _natural_height(x:float,z:float) -> float:
+	var base:=_raw_height(x,z)
+	var h:=_lake_terrain(x,z,_frontier(x,z,base))
+	var clear:=INF
+	var cell:=Vector2i(floori(x/900.0),floori(z/900.0))
+	for cx in range(cell.x-1,cell.x+2):
+		for cz in range(cell.y-1,cell.y+2):
+			for i in town_bucket.get(Vector2i(cx,cz),[]):
+				var t:Array=Towns.TOWNS[i]
+				clear=minf(clear,Vector2(x,z).distance_to(Vector2(t[4],t[5]))-float(TIER_FOOTPRINT[t[2]])*.5)
+	return lerpf(base,h,smoothstep(230,730,clear))
+
+## Level for a flattened site. By a river it is level with the water, so the
+## river never climbs onto the site and docks meet the surface.
+func _site_level(x:float,z:float,reach:float) -> float:
+	var h:=_river_shape(x,z,_natural_height(x,z))
+	var v:=_valley(x,z)
+	if v.x<reach: h=lerpf(v.y,h,smoothstep(reach-130,reach,v.x))
+	return maxf(h,5.0)
 
 func _raw_height(x: float, z: float) -> float:
 	var pw := _province_weights(x, z)
@@ -273,11 +397,6 @@ func _raw_height(x: float, z: float) -> float:
 	# Eastern Sea: land falls away east of Donghai.
 	var sea_t := smoothstep(10200.0, 11900.0, x)
 	h = lerpf(h, -34.0, sea_t)
-	# Rivers carve a shallow channel.
-	var rd := _river_distance(x, z)
-	if rd < 110.0 and sea_t < 0.5:
-		var carve := 1.0-smoothstep(28.0,110.0,rd)
-		h = lerpf(h, maxf(3.0,h-48.0), carve * 0.12)
 	return h
 
 func _prepare_towns() -> void:
@@ -285,15 +404,19 @@ func _prepare_towns() -> void:
 	town_bucket.clear()
 	for i in Towns.TOWNS.size():
 		var t: Array = Towns.TOWNS[i]
-		var h := maxf(_raw_height(float(t[4]), float(t[5])), 5.0)
-		town_height.append(h)
 		var cell := Vector2i(floori(float(t[4]) / 900.0), floori(float(t[5]) / 900.0))
 		if not town_bucket.has(cell):
 			town_bucket[cell] = []
 		town_bucket[cell].append(i)
+	_level_rivers()
+	for t in Towns.TOWNS:
+		town_height.append(_site_level(t[4],t[5],float(TIER_FOOTPRINT[t[2]])*.5+240))
+	for station in WAYSTATIONS:
+		station_height.append(_site_level(station[0].x,station[0].y,300))
 
 ## Ground height with town flattening (plazas and streets sit level).
 var surface_rows: Array = []
+var station_height: Array = []
 
 # Interpolate on the same diagonal used by the visible mesh.
 func height_at(x: float, z: float) -> float:
@@ -441,8 +564,7 @@ func _build_lakes():
 		world.add_child(label)
 
 func _terrain_sample(x:float,z:float) -> float:
-	var base := _raw_height(x,z)
-	var h := _lake_terrain(x,z,_frontier(x,z,base))
+	var h := _river_shape(x,z,_natural_height(x,z))
 	var closest := INF
 	var level := h
 	var cell := Vector2i(floori(x / 900.0), floori(z / 900.0))
@@ -458,13 +580,21 @@ func _terrain_sample(x:float,z:float) -> float:
 				if d-r < closest:
 					closest = d-r
 					level = town_height[i]
-	h = lerpf(base,h,smoothstep(230,730,closest))
-	for station in WAYSTATIONS:
-		var c:Vector2=station[0]
+	for k in WAYSTATIONS.size():
+		var c:Vector2=WAYSTATIONS[k][0]
 		var distance:=Vector2(x,z).distance_to(c)
 		if distance<395:
-			h=lerpf(_raw_height(c.x,c.y),h,smoothstep(172,395,distance))
-	return lerpf(level,h,smoothstep(138.0,355.0,closest))
+			h=lerpf(station_height[k],h,smoothstep(172,395,distance))
+	h = lerpf(level,h,smoothstep(138.0,355.0,closest))
+	# Settlements flatten their surroundings, so cut the river back in: a full
+	# valley outside the walls, and only a narrow bed inside.
+	var v := _valley(x,z)
+	if v.x==INF: return h
+	var narrow := lerpf(v.y,h,smoothstep(30.0,80.0,v.x))
+	var bed := lerpf(narrow,_river_shape(x,z,h),smoothstep(75.0,120.0,closest))
+	for station in WAYSTATIONS:
+		bed=lerpf(h,bed,smoothstep(172,260,Vector2(x,z).distance_to(station[0])))
+	return bed
 
 # -------------------------------------------------------------- terrain ---
 
@@ -518,7 +648,7 @@ func _build_terrain() -> void:
 			var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
 			if gx<MARGIN or gz<MARGIN or gx>GRID_X+MARGIN or gz>GRID_Z+MARGIN:
 				var base := _raw_height(x,z) if maxf(absf(x)-WORLD_W*.5,absf(z)-WORLD_H*.5)<1700 else 0.0
-				row.append(_lake_terrain(x,z,_frontier(x,z,base)))
+				row.append(_river_shape(x,z,_lake_terrain(x,z,_frontier(x,z,base))))
 			else:
 				row.append(_terrain_sample(x,z))
 		if gz>=MARGIN and gz<=GRID_Z+MARGIN:
@@ -631,11 +761,224 @@ func _road_pairs() -> Array:
 			if not loops and pairs.size()==points.size()-1: break
 	return pairs
 
-var roads: Array = []
+var roads: Array = []        # straight pieces, as [from, to]
+var road_lines: Array = []   # [town pair, points from square to square]
 var bridge_sites: Array = []
 var road_cells := {}
 var town_links := []
 
+
+# Straight roads steeper than this look for a gentler way round.
+const MAX_GRADE := .30
+const ROUTE_STEP := 70.0
+const ROUTE_MARGIN := 9   # extra search cells around the two gates
+const ROUTE_MOVES := [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),
+	Vector2i(1,1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(-1,-1),
+	Vector2i(2,1),Vector2i(2,-1),Vector2i(-2,1),Vector2i(-2,-1),
+	Vector2i(1,2),Vector2i(1,-2),Vector2i(-1,2),Vector2i(-1,-2)]
+
+func road_grade(a:Vector2,b:Vector2) -> float:
+	var n := maxi(1,ceili(a.distance_to(b)/35))
+	var last := height_at(a.x,a.y)
+	var steepest := 0.0
+	for i in range(1,n+1):
+		var p := a.lerp(b,float(i)/n)
+		var h := height_at(p.x,p.y)
+		steepest=maxf(steepest,absf(h-last)*n/a.distance_to(b))
+		last=h
+	return steepest
+
+## Finds a gentle path between two gates. Leaves both towns straight through
+## their gates and never crosses a road that is already laid.
+func _route(pair:Array) -> PackedVector2Array:
+	var ta:Array = Towns.TOWNS[pair[0]]
+	var tb:Array = Towns.TOWNS[pair[1]]
+	var a := Vector2(ta[4],ta[5])
+	var b := Vector2(tb[4],tb[5])
+	var straight := PackedVector2Array([a,b])
+	if road_grade(a,b)<=MAX_GRADE: return straight
+	var dir := a.direction_to(b)
+	var start:Vector2 = a+dir*(TIER_FOOTPRINT[ta[2]]*.5+30)
+	var goal:Vector2 = b-dir*(TIER_FOOTPRINT[tb[2]]*.5+30)
+	var side := dir.orthogonal()
+	var columns := ceili(start.distance_to(goal)/ROUTE_STEP)
+	if columns<2: return straight
+	var stride:float = start.distance_to(goal)/columns
+	var target := Vector2i(columns,0)
+	var walls := _obstacles(a,b,start,goal)
+	var best := {Vector2i.ZERO:0.0}
+	var came := {}
+	var closed := {}
+	var spots := {}   # cell -> [position, height, blocked, near water]
+	var queue := [[0.0,0,Vector2i.ZERO]]
+	var order := 0
+	while not queue.is_empty():
+		var cell:Vector2i = _pop(queue)[2]
+		if closed.has(cell): continue
+		closed[cell]=true
+		if cell==target: break
+		var here:Array = _route_spot(cell,start,dir,side,stride,walls,spots,target)
+		for move in ROUTE_MOVES:
+			var next:Vector2i = cell+move
+			if closed.has(next): continue
+			if next.x<-ROUTE_MARGIN or next.x>columns+ROUTE_MARGIN or absi(next.y)>ROUTE_MARGIN+columns/2: continue
+			var there:Array = _route_spot(next,start,dir,side,stride,walls,spots,target)
+			if there[2]: continue
+			var length:float = here[0].distance_to(there[0])
+			var middle:Vector2 = (here[0]+there[0])*.5
+			var h := height_at(middle.x,middle.y)
+			var grade := maxf(absf(h-here[1]),absf(there[1]-h))*2/length
+			var price := length*(1+pow(grade/.22,3)+(2.5 if there[3] else 0.0))
+			if came.has(cell):
+				var before:Vector2i = cell-came[cell]
+				price+=length*.35*absf(Vector2(before).angle_to(Vector2(move)))
+			var total:float = best[cell]+price
+			if total>=best.get(next,INF): continue
+			var crossed := false
+			for wall in walls[1]:
+				if Geometry2D.segment_intersects_segment(here[0],there[0],wall[0],wall[1])!=null:
+					crossed=true
+					break
+			if crossed: continue
+			best[next]=total
+			came[next]=cell
+			order+=1
+			_push(queue,[total+there[0].distance_to(goal),order,next])
+	if not came.has(target): return straight
+	var points := PackedVector2Array([b,goal])
+	var step:Vector2i = came[target]
+	while step!=Vector2i.ZERO:
+		points.append(spots[step][0])
+		step=came[step]
+	points.append(start)
+	points.append(a)
+	points.reverse()
+	var line := _smooth(points)
+	# Keep the straight road where winding would not help.
+	return line if _line_grade(line)<_line_grade(straight)*.85 else straight
+
+func _line_grade(line:PackedVector2Array) -> float:
+	var steepest := 0.0
+	for i in line.size()-1: steepest=maxf(steepest,road_grade(line[i],line[i+1]))
+	return steepest
+
+func _obstacles(a:Vector2,b:Vector2,start:Vector2,goal:Vector2) -> Array:
+	var centre := (a+b)*.5
+	var reach := a.distance_to(b)*.8+900
+	var circles := []
+	for t in Towns.TOWNS:
+		var c := Vector2(t[4],t[5])
+		if c.distance_to(centre)<reach: circles.append([c,float(TIER_FOOTPRINT[t[2]])*.5+27])
+	for station in WAYSTATIONS: circles.append([station[0],85.0])
+	var lines := []
+	for edge in roads:
+		# Roads that share a town start at its square, away from this search.
+		if Geometry2D.get_closest_point_to_segment(centre,edge[0],edge[1]).distance_to(centre)<reach: lines.append(edge)
+	return [circles,lines]
+
+func _route_spot(cell:Vector2i,start:Vector2,dir:Vector2,side:Vector2,stride:float,walls:Array,spots:Dictionary,target:Vector2i) -> Array:
+	if spots.has(cell): return spots[cell]
+	var p := start+dir*cell.x*stride+side*cell.y*stride
+	var blocked := absf(p.x)>WORLD_W*.5-60 or absf(p.y)>WORLD_H*.5-60
+	if cell!=Vector2i.ZERO and cell!=target:
+		for circle in walls[0]:
+			if p.distance_to(circle[0])<circle[1]: blocked=true
+		var lake:Array = LAKES[_lake_index(p.x,p.y)]
+		if ((p-Vector2(lake[0]))/Vector2(1450,970)).length()<1: blocked=true
+		for wall in walls[1]:
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p,wall[0],wall[1]))<14: blocked=true
+	spots[cell]=[p,height_at(p.x,p.y),blocked,_river_distance(p.x,p.y)<45]
+	return spots[cell]
+
+# Rounds the corners but keeps the first and last leg straight for the gates.
+func _smooth(points:PackedVector2Array) -> PackedVector2Array:
+	var line := PackedVector2Array([points[0],points[1]])
+	for i in range(1,points.size()-2):
+		var p := points[i]
+		var q := points[i+1]
+		if i>1: line.append(p.lerp(q,.25))
+		if i<points.size()-3: line.append(p.lerp(q,.75))
+	line.append(points[-2])
+	line.append(points[-1])
+	return line
+
+# Small binary heap; sorting the whole queue each step is far too slow.
+func _push(heap:Array,item:Array):
+	heap.append(item)
+	var i := heap.size()-1
+	while i>0:
+		var up := (i-1)>>1
+		if heap[up][0]<=heap[i][0]: break
+		var swap:Array = heap[up]
+		heap[up]=heap[i]
+		heap[i]=swap
+		i=up
+
+func _pop(heap:Array) -> Array:
+	var top:Array = heap[0]
+	var last:Array = heap.pop_back()
+	if heap.is_empty(): return top
+	heap[0]=last
+	var i := 0
+	while true:
+		var child := i*2+1
+		if child>=heap.size(): break
+		if child+1<heap.size() and heap[child+1][0]<heap[child][0]: child+=1
+		if heap[i][0]<=heap[child][0]: break
+		var swap:Array = heap[child]
+		heap[child]=heap[i]
+		heap[i]=swap
+		i=child
+	return top
+
+# A bridge deck is 60 m long and straight, so the road over it must be too.
+func _straighten_crossings(line:PackedVector2Array) -> PackedVector2Array:
+	if line.size()<3: return line
+	for attempt in 6:
+		var fixed := false
+		for i in line.size()-1:
+			var hit:Variant = _water_crossing(line[i],line[i+1])
+			if hit==null: continue
+			var dir := line[i].direction_to(line[i+1])
+			if line[i].distance_to(hit)>=31 and line[i+1].distance_to(hit)>=31: continue
+			var before := hit as Vector2-dir*34
+			var after := hit as Vector2+dir*34
+			var result := PackedVector2Array()
+			for j in line.size():
+				if j==i+1:
+					result.append(before)
+					result.append(after)
+				# Drop the bends that would sit on the deck, never the ends.
+				var fixed_point := j<2 or j>line.size()-3
+				if fixed_point or line[j].distance_to(hit)>52: result.append(line[j])
+			if result.size()==line.size() and result==line: continue
+			line=result
+			fixed=true
+			break
+		if not fixed: break
+	return line
+
+# Where a road would cross itself, skip the loop.
+func _cut_loops(line:PackedVector2Array) -> PackedVector2Array:
+	var i := 0
+	while i<line.size()-3:
+		for j in range(line.size()-2,i+1,-1):
+			var hit:Variant = Geometry2D.segment_intersects_segment(line[i],line[i+1],line[j],line[j+1])
+			if hit==null: continue
+			var short := line.slice(0,i+1)
+			short.append(hit)
+			short.append_array(line.slice(j+1))
+			line=short
+			break
+		i+=1
+	return line
+
+func _water_crossing(a:Vector2,b:Vector2) -> Variant:
+	var middle := (a+b)*.5
+	for segment in river_cells.get(Vector2i((middle/256).floor()),[]):
+		var hit:Variant = Geometry2D.segment_intersects_segment(a,b,segment[0],segment[1])
+		if hit!=null: return hit
+	return null
 
 func road_distance(p:Vector2) -> float:
 	var best := INF
@@ -686,30 +1029,21 @@ func _build_roads_and_bridges():
 			var overlap:Vector2=(end-start).normalized()*6
 			_ribbon(river,start-overlap,end+overlap,46.0 if i<8 else 26.0,.10)
 	town_links = _road_pairs()
+	# Gentle roads first, so the winding ones can find a way between them.
+	var order := []
 	for pair in town_links:
 		var ta:Array = Towns.TOWNS[pair[0]]
 		var tb:Array = Towns.TOWNS[pair[1]]
-		var a := Vector2(ta[4],ta[5])
-		var b := Vector2(tb[4],tb[5])
-		var edge := [a,b]
-		roads.append(edge)
-		var steps := ceili(a.distance_to(b)/64)
-		for j in steps+1:
-			var p := a.lerp(b,float(j)/steps)
-			var key := Vector2i(floori(p.x/128),floori(p.y/128))
-			for dx in range(-1,2):
-				for dz in range(-1,2):
-					var cell := key+Vector2i(dx,dz)
-					if not road_cells.has(cell): road_cells[cell]=[]
-					var bucket:Array = road_cells[cell]
-					if bucket.is_empty() or bucket.back()!=edge: bucket.append(edge)
-		_ribbon(path,a,b,8.0 if ta[2] in ["main","big"] else 5.0,.16)
-		for i in channels.size():
-			for j in channels[i].size()-1:
-				var hit = Geometry2D.segment_intersects_segment(a,b,channels[i][j],channels[i][j+1])
-				if hit!=null:
-					if not bridge_sites.is_empty() and bridge_sites[-1][0].distance_to(hit)<8: continue
-					_bridge(hit,(b-a).normalized())
+		var steepness := road_grade(Vector2(ta[4],ta[5]),Vector2(tb[4],tb[5]))
+		order.append([steepness if steepness>MAX_GRADE else 0.0,order.size(),pair])
+	order.sort()
+	for entry in order:
+		var pair:Array = entry[2]
+		var line := _cut_loops(_straighten_crossings(_route(pair)))
+		road_lines.append([pair,line])
+		var width := 8.0 if Towns.TOWNS[pair[0]][2] in ["main","big"] else 5.0
+		for k in line.size()-1:
+			_lay_road(path,line[k],line[k+1],width)
 	for t in Towns.TOWNS:
 		var center := Vector2(t[4],t[5])
 		_ribbon(squares,center-Vector2(22,0),center+Vector2(22,0),44,.19)
@@ -726,6 +1060,29 @@ func _build_roads_and_bridges():
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		mi.material_override=mat
 		world.add_child(mi)
+
+func _lay_road(path:SurfaceTool,a:Vector2,b:Vector2,width:float):
+	var edge := [a,b]
+	roads.append(edge)
+	var steps := ceili(a.distance_to(b)/64)
+	for j in steps+1:
+		var p := a.lerp(b,float(j)/steps)
+		var key := Vector2i(floori(p.x/128),floori(p.y/128))
+		for dx in range(-1,2):
+			for dz in range(-1,2):
+				var cell := key+Vector2i(dx,dz)
+				if not road_cells.has(cell): road_cells[cell]=[]
+				var bucket:Array = road_cells[cell]
+				if bucket.is_empty() or bucket.back()!=edge: bucket.append(edge)
+	# Overlap the bends slightly so no gap opens on the outside.
+	var lap := a.direction_to(b)*width*.25
+	_ribbon(path,a-lap,b+lap,width,.16)
+	for i in channels.size():
+		for j in channels[i].size()-1:
+			var hit = Geometry2D.segment_intersects_segment(a,b,channels[i][j],channels[i][j+1])
+			if hit!=null:
+				if not bridge_sites.is_empty() and bridge_sites[-1][0].distance_to(hit)<8: continue
+				_bridge(hit,(b-a).normalized())
 
 func _bridge(center:Vector2,dir:Vector2):
 	var side := Vector2(-dir.y,dir.x)
@@ -801,6 +1158,82 @@ func _multimesh(mesh: Mesh, material: Material, transforms: Array, colours: Arra
 	mmi.visibility_range_begin = start
 	world.add_child(mmi)
 
+# ------------------------------------------------------------ collision ---
+
+const PLAYER_RADIUS := 0.4
+const SOLID_CELL := 16.0
+var solids := {}   # Vector2i cell -> Array of [centre, x axis, half size]
+
+## Registers a mesh-space box as a solid footprint on the ground plane.
+func _solid(tr:Transform3D, box:AABB):
+	var centre := tr*box.get_center()
+	var x := Vector2(tr.basis.x.x,tr.basis.x.z)
+	var z := Vector2(tr.basis.z.x,tr.basis.z.z)
+	_block(Vector2(centre.x,centre.z),x.normalized(),Vector2(box.size.x*x.length(),box.size.z*z.length())*.5)
+
+func _block(centre:Vector2, axis:Vector2, half:Vector2):
+	var entry := [centre,axis,half]
+	var reach := Vector2.ONE*(half.length()+PLAYER_RADIUS)
+	var low := ((centre-reach)/SOLID_CELL).floor()
+	var high := ((centre+reach)/SOLID_CELL).floor()
+	for x in range(int(low.x),int(high.x)+1):
+		for z in range(int(low.y),int(high.y)+1):
+			var cell := Vector2i(x,z)
+			if not solids.has(cell): solids[cell]=[]
+			solids[cell].append(entry)
+
+func _solids_near(p:Vector2) -> Array:
+	return solids.get(Vector2i((p/SOLID_CELL).floor()),[])
+
+## How far a circle reaches into the deepest solid. Zero means free ground.
+func overlap(p:Vector2) -> float:
+	var deepest := 0.0
+	for s in _solids_near(p):
+		var local := _to_solid(p,s)
+		var closest := local.clamp(-s[2],s[2])
+		if closest==local:
+			var inside:Vector2 = s[2]-local.abs()
+			deepest=maxf(deepest,PLAYER_RADIUS+minf(inside.x,inside.y))
+		else:
+			deepest=maxf(deepest,PLAYER_RADIUS-local.distance_to(closest))
+	return deepest
+
+func _to_solid(p:Vector2, s:Array) -> Vector2:
+	var d:Vector2 = p-s[0]
+	return Vector2(d.dot(s[1]),d.dot((s[1] as Vector2).orthogonal()))
+
+## Moves a circle out of every solid. Repeats, since one push can cause another.
+func push_out(p:Vector2) -> Vector2:
+	for attempt in 6:
+		var start := p
+		for s in _solids_near(p):
+			var local := _to_solid(p,s)
+			var half:Vector2 = s[2]
+			var closest := local.clamp(-half,half)
+			var gap := local.distance_to(closest)
+			if gap>=PLAYER_RADIUS: continue
+			if gap>.0001:
+				local=closest+(local-closest)/gap*PLAYER_RADIUS
+			elif half.x-absf(local.x)<half.y-absf(local.y):
+				local.x=(half.x+PLAYER_RADIUS)*(1.0 if local.x>=0 else -1.0)
+			else:
+				local.y=(half.y+PLAYER_RADIUS)*(1.0 if local.y>=0 else -1.0)
+			var axis:Vector2 = s[1]
+			p=s[0]+axis*local.x+axis.orthogonal()*local.y
+		if p.distance_to(start)<.001: break
+	return p
+
+## Walks from one point to another in short steps, sliding along solids.
+func slide(from:Vector2, to:Vector2) -> Vector2:
+	var p := from
+	var steps := maxi(1,ceili(from.distance_to(to)/(PLAYER_RADIUS*.5)))
+	for i in steps:
+		var next := push_out(p+(to-from)/steps)
+		# Wedged between two solids: stay put instead of clipping in.
+		if overlap(next)>maxf(.01,overlap(p)): break
+		p=next
+	return p
+
 const Regions = preload("res://assets/biomes/regions.gd")
 const Architecture = preload("res://scripts/architecture.gd")
 var batches := {}
@@ -822,9 +1255,13 @@ func _flush():
 			var mat := _mat(Color.WHITE)
 			mat.albedo_texture = preload("res://assets/walls/dark_wood.png") if kind in ["rail","deck"] else preload("res://assets/ground/stone.png")
 			_multimesh(BoxMesh.new(),mat,batches[key],[])
+			if kind=="rail":
+				for tr in batches[key]: _solid(tr,AABB(Vector3.ONE*-.5,Vector3.ONE))
 		else:
 			var mesh := factory.build(kind,int(parts[1]),int(parts[2]))
 			model_cache[key]=mesh
+			for box in factory.bounds:
+				for tr in batches[key]: _solid(tr,box)
 			if kind not in ["shop","house","inn","rampart","tower","lamp","stall"]:
 				_multimesh(mesh,null,batches[key],[])
 				continue
@@ -1052,6 +1489,7 @@ func _build_trees():
 		var tex := Regions.path(region,"tree_a" if rng.randf()<.62 else "tree_b")
 		if not groups.has(tex): groups[tex]=[]
 		groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*height),Vector3(x,y+height*.48,z)))
+		_block(Vector2(x,z),Vector2.RIGHT,Vector2.ONE*.3)
 		tree_count+=1
 		if attempt<11000: grove_count+=1
 	# Vernacular planting at street scale, including the player's first approach.
@@ -1069,7 +1507,9 @@ func _build_trees():
 			if not groups.has(tex): groups[tex]=[]
 			var h := rng.randf_range(5.2,8.0) if tall else rng.randf_range(.55,1.0)
 			groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*h),Vector3(p.x,height_at(p.x,p.y)+h*.48,p.y)))
-			if tall: tree_count+=1
+			if tall:
+				tree_count+=1
+				_block(p,Vector2.RIGHT,Vector2.ONE*.3)
 	# Parallel orchard rows leave the central courtyard and water clear.
 	for station in WAYSTATIONS:
 		var c:Vector2=station[0]
@@ -1082,6 +1522,7 @@ func _build_trees():
 				var size:=rng.randf_range(5.5,8.5)
 				var spot:=Vector3(p.x,height_at(p.x,p.y)+size*.48,p.y)
 				groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*size),spot))
+				_block(p,Vector2.RIGHT,Vector2.ONE*.3)
 				tree_count+=1
 	for tex in groups:
 		var mesh := QuadMesh.new()
@@ -1129,6 +1570,50 @@ func _build_labels() -> void:
 		label.visibility_range_begin_margin = 1600.0
 		label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		world.add_child(label)
+
+var place_sites := []   # [name, kind, province, position, note]
+
+## Names the forests, lakes, passes and other natural places.
+func _build_places() -> void:
+	for place in Places.PLACES:
+		var p := Vector2(place[3],place[4])
+		if place.size()>6:
+			var line:PackedVector2Array = channels[place[6]]
+			var nearest := line[0]
+			for point in line:
+				if point.distance_to(p)<nearest.distance_to(p): nearest=point
+			p=nearest
+		else:
+			# Town positions differ from the web map, so step clear of them.
+			for t in Towns.TOWNS:
+				var centre := Vector2(t[4],t[5])
+				var reach := float(TIER_FOOTPRINT[t[2]])*.5+90
+				if p.distance_to(centre)<reach:
+					p=centre+centre.direction_to(p)*reach
+		var site := Vector3(p.x,maxf(height_at(p.x,p.y),1.5),p.y)
+		place_sites.append([place[0],place[2],place[1],site,place[5]])
+		var label := Label3D.new()
+		label.text=place[0]
+		label.fixed_size=true
+		label.pixel_size=.0008
+		label.font_size=42
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.modulate=Color("#bde6d9")
+		label.outline_size=9
+		label.outline_modulate=Color(.05,.09,.09,.9)
+		label.position=site+Vector3.UP*45
+		label.visibility_range_begin=130
+		label.visibility_range_end=3700
+		world.add_child(label)
+
+## The natural place the player is standing in, or an empty string.
+func _place_here(pos:Vector3) -> String:
+	for t in Towns.TOWNS:
+		if Vector2(pos.x-t[4],pos.z-t[5]).length()<TIER_FOOTPRINT[t[2]]*.5+10: return ""
+	for place in place_sites:
+		if Vector2(pos.x,pos.z).distance_to(Vector2(place[3].x,place[3].z))<260:
+			return "%s (%s, %s) — %s" % [place[0],place[1],place[2],place[4]]
+	return ""
 
 # ------------------------------------------------------------------ HUD ---
 
@@ -1230,6 +1715,10 @@ func _toggle_mode() -> void:
 		elif first_entry:
 			yaw=entry_yaw
 		first_entry=false
+		# The free camera may be hovering over a roof.
+		var landing := push_out(Vector2(player_pos.x,player_pos.z))
+		player_pos.x=landing.x
+		player_pos.z=landing.y
 		player_pos.y = walk_height(player_pos.x,player_pos.z)
 		pitch = -0.08
 		player_vel_y = 0.0
@@ -1262,9 +1751,10 @@ func _process(delta: float) -> void:
 		var pos := player_pos if player_mode else cam_pos
 		market.refresh(pos,player_mode)
 		var alt := pos.y - height_at(pos.x, pos.z)
+		var here := _place_here(pos) if alt<150 else ""
 		hud_label.text = "Nine Provinces Map · %s · alt %d m%s\n%s" % [
 			"PLAYER" if player_mode else "FREE CAM", int(alt),
-			" · QI-RUN" if player_mode and qi_run else "", _nearest_town(pos)]
+			" · QI-RUN" if player_mode and qi_run else "", here if here!="" else _nearest_town(pos)]
 	light_timer += delta
 	if light_timer >= 0.4:
 		light_timer = 0.0
@@ -1313,7 +1803,11 @@ func _step_player(delta: float) -> void:
 		move -= right
 	var speed := 30.0 if qi_run else 9.0 if _key(KEY_SHIFT) else 5.0
 	if move.length() > 0.0:
-		player_pos += move.normalized() * speed * delta
+		var from := Vector2(player_pos.x,player_pos.z)
+		var stride := move.normalized()*speed*minf(delta,.1)
+		var spot := slide(from,from+Vector2(stride.x,stride.z))
+		player_pos.x=spot.x
+		player_pos.z=spot.y
 	player_pos.x = clampf(player_pos.x, -WORLD_W * 0.5, WORLD_W * 0.5)
 	player_pos.z = clampf(player_pos.z, -WORLD_H * 0.5, WORLD_H * 0.5)
 	var ground := walk_height(player_pos.x, player_pos.z)
