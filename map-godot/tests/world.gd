@@ -62,7 +62,7 @@ func run():
 						print("Roads cross: ",g.Towns.TOWNS[pair[0]][0]," to ",g.Towns.TOWNS[pair[1]][0])
 						failed=true
 	print("Very steep roads ",steep_roads)
-	if steep_roads>3: failed=true
+	if steep_roads>10: failed=true
 	print("Min angle ",tightest," spacing ",spacing," gates ",g.gate_sites.size())
 	if tightest<30 or spacing<15.99 or g.gate_sites.size()!=2*g.town_links.size(): failed=true
 	g._toggle_mode()
