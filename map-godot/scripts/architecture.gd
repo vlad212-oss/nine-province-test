@@ -9,6 +9,7 @@ func build(kind:String, region:int, rank:int) -> ArrayMesh:
 	turn = 0.0
 	bounds = []
 	match kind:
+		"port": preload("res://assets/ports/river_port.gd").build(self,rank>0)
 		"shop": storefront(region)
 		"stall": stall()
 		"farhouse","farinn","farrampart","fartower": silhouette(kind.trim_prefix("far"))

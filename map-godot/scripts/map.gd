@@ -753,6 +753,15 @@ func walk_height(x:float,z:float) -> float:
 				var v := (p-Vector2(t[4],t[5])).abs()
 				if maxf(v.x,v.y)<22: lift=.19
 	y+=lift
+	for ti in ports:
+		var tr:Transform3D=ports[ti]
+		if absf(x-tr.origin.x)>18 or absf(z-tr.origin.z)>18: continue
+		var local:=tr.affine_inverse()*Vector3(x,y,z)
+		var half:=10 if Towns.TOWNS[ti][2] in ["main","big"] else 7
+		if absf(local.x)<=half and local.z>=-2 and local.z<=10:
+			y=maxf(y,tr.origin.y+.48)
+		elif absf(local.x)<=2 and local.z>=-3 and local.z< -2:
+			y=maxf(y,tr.origin.y+.21)
 	for bridge in bridge_sites:
 		var d:Vector2 = p-bridge[0]
 		var along := d.dot(bridge[1])
@@ -834,6 +843,51 @@ func free_lot(p:Vector2,spacing:float) -> bool:
 	lots[cell].append(p)
 	return true
 
+var ports:Dictionary={}
+
+func _find_port(ti:int,c:Vector2,radius:float):
+	var large:bool=Towns.TOWNS[ti][2] in ["main","big"]
+	var best:=INF
+	for i in channels.size():
+		var width:=23.0 if i<8 else 13.0
+		var line:PackedVector2Array=channels[i]
+		for j in line.size()-1:
+			var a:=line[j]
+			var b:=line[j+1]
+			if c.distance_to(Geometry2D.get_closest_point_to_segment(c,a,b))>radius+width: continue
+			for side in [-1,1]:
+				var inward:Vector2=a.direction_to(b).orthogonal()*side
+				for f in [.5,.3,.7,.15,.85]:
+					var bank:=a.lerp(b,f)-inward*width
+					var dock:=bank+inward*5
+					if bank.distance_to(c)>radius+2 or dock.distance_to(c)<38: continue
+					if road_distance(dock)<19 or _river_distance(bank.x,bank.y)<width-1: continue
+					var score:=bank.distance_to(c)+absf(f-.5)*8
+					if score>=best: continue
+					var tr:=Transform3D(Basis(Vector3.UP,atan2(inward.x,inward.y)),Vector3(bank.x,height_at(bank.x,bank.y),bank.y))
+					ports[ti]=tr
+					best=score
+	if not ports.has(ti): return
+	var tr:Transform3D=ports[ti]
+	_add("port",0,1 if large else 0,tr)
+	var label:=Label3D.new()
+	label.text=Towns.TOWNS[ti][0]+(" Wharf" if large else " Landing")
+	label.position=tr*Vector3(0,8,4)
+	label.fixed_size=true
+	label.pixel_size=.00085
+	label.font_size=42
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate=Color("a2e3e1")
+	label.visibility_range_begin=22
+	label.visibility_range_end=850
+	world.add_child(label)
+
+func _by_port(ti:int,p:Vector2) -> bool:
+	if not ports.has(ti): return false
+	var tr:Transform3D=ports[ti]
+	var local:=tr.affine_inverse()*Vector3(p.x,0,p.y)
+	return absf(local.x)<16 and local.z> -9 and local.z<20
+
 func _build_towns():
 	for ti in Towns.TOWNS.size():
 		var t:Array = Towns.TOWNS[ti]
@@ -841,6 +895,7 @@ func _build_towns():
 		var region := Regions.FOLDERS.find(String(t[1]).to_lower())
 		var rank:int = [2,2,1,0][TIER_RANK[t[2]]]
 		var radius := float(TIER_FOOTPRINT[t[2]])*.50
+		_find_port(ti,centre,radius)
 		if t[0]=="Greenstream":
 			var approach:Vector2=exits[ti][0]
 			var spawn:=centre+approach*(radius+23)
@@ -857,7 +912,7 @@ func _build_towns():
 			var offset := Vector2(rng.randi_range(-cells,cells),rng.randi_range(-cells,cells))*16
 			if offset.length()>radius-10 or offset.length()<34: continue
 			var p := centre+offset
-			if road_distance(p)<11 or _river_distance(p.x,p.y)<29 or not free_lot(p,15.9): continue
+			if _by_port(ti,p) or road_distance(p)<11 or _river_distance(p.x,p.y)<29 or not free_lot(p,15.9): continue
 			var y := height_at(p.x,p.y)
 			var angle := atan2(-offset.x,-offset.y)
 			var basis := Basis(Vector3.UP,snappedf(angle,PI/2))*Basis.from_scale(Vector3.ONE*rng.randf_range(.89,1.08))
@@ -912,7 +967,7 @@ func _build_towns():
 			for j in n:
 				var dir:=Vector2.from_angle(start+(j+.5)*step)
 				var p:=centre+dir*radius*cos(step*.5)
-				if _river_distance(p.x,p.y)<29: continue
+				if _by_port(ti,p) or _river_distance(p.x,p.y)<29: continue
 				var basis:=Basis(Vector3.UP,atan2(dir.x,dir.y))
 				var spot:=Vector3(p.x,height_at(p.x,p.y),p.y)
 				if j%8==4 and j<n-1:
@@ -979,6 +1034,7 @@ func _build_trees():
 			for dz in range(-1,2):
 				for index in town_bucket.get(cell+Vector2i(dx,dz),[]):
 					var town:Array = Towns.TOWNS[index]
+					if _by_port(index,Vector2(x,z)): near_town=true
 					if Vector2(x,z).distance_to(Vector2(town[4],town[5])) < TIER_FOOTPRINT[town[2]]*.5+10:
 						near_town=true
 		if near_town: continue
@@ -989,13 +1045,14 @@ func _build_trees():
 		tree_count+=1
 		if attempt<11000: grove_count+=1
 	# Vernacular planting at street scale, including the player's first approach.
-	for town in Towns.TOWNS:
+	for ti in Towns.TOWNS.size():
+		var town:Array=Towns.TOWNS[ti]
 		var region := Regions.FOLDERS.find(String(town[1]).to_lower())
 		var centre := Vector2(town[4],town[5])
 		var radius := float(TIER_FOOTPRINT[town[2]])*.5
 		for j in 36:
 			var p := centre + Vector2.from_angle(j*TAU/36+.08)*(radius+rng.randf_range(10,38))
-			if minf(absf(p.x-centre.x),absf(p.y-centre.y))<5 or road_distance(p)<7 or _river_distance(p.x,p.y)<21: continue
+			if _by_port(ti,p) or minf(absf(p.x-centre.x),absf(p.y-centre.y))<5 or road_distance(p)<7 or _river_distance(p.x,p.y)<21: continue
 			var tall := j%3==0
 			var file := ("tree_a" if j%2==0 else "tree_b") if tall else "tuft"
 			var tex := Regions.path(region,file)

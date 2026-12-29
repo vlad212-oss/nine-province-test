@@ -7,6 +7,37 @@ func run():
 	root.add_child(g)
 	await process_frame
 	var failed=false
+	var expected:=[]
+	for ti in g.Towns.TOWNS.size():
+		var t:Array=g.Towns.TOWNS[ti]
+		var center:=Vector2(t[4],t[5])
+		var radius:float=g.TIER_FOOTPRINT[t[2]]*.5
+		for i in g.channels.size():
+			var line:PackedVector2Array=g.channels[i]
+			for j in line.size()-1:
+				var p:=Geometry2D.get_closest_point_to_segment(center,line[j],line[j+1])
+				if center.distance_to(p)<=radius+(23 if i<8 else 13):
+					expected.append(ti)
+					break
+			if ti in expected: break
+	if expected!=g.ports.keys(): failed=true
+	for ti in g.ports:
+		var tr:Transform3D=g.ports[ti]
+		var deck:=tr*Vector3(0,.48,5)
+		var point:=Vector2(deck.x,deck.z)
+		var large:bool=g.Towns.TOWNS[ti][2] in ["main","big"]
+		if absf(g.walk_height(deck.x,deck.z)-deck.y)>.01 or g.road_distance(point)<19: failed=true
+		for gate in g.gate_sites:
+			if point.distance_to(gate[1])<18: failed=true
+		for bridge in g.bridge_sites:
+			var end:Vector2=bridge[1]*30
+			if point.distance_to(Geometry2D.get_closest_point_to_segment(point,bridge[0]-end,bridge[0]+end))<18: failed=true
+		for x in ([-9,0,9] if large else [-4,0,4]):
+			var boat:=tr*Vector3(x,.1,11.85)
+			if g._river_distance(boat.x,boat.z)>12.9 or absf(g.height_at(boat.x,boat.z)+.1-boat.y)>.1:
+				print("Check boat ",ti," ",g._river_distance(boat.x,boat.z))
+				failed=true
+	print("River ports ",g.ports.size())
 	var reached={0:true}
 	var total=0
 	for i in g.Towns.TOWNS.size():
