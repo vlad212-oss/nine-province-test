@@ -41,6 +41,7 @@ func build(kind:String, region:int, rank:int) -> ArrayMesh:
 
 func house(inn:bool):
 	var h := 6.0 if inn else 3.5
+	solid(Vector3(0,h/2,0),Vector3(6.15,h,5.1))
 	box(Vector3(0,h/2-.45,0),Vector3(6,h+.9,4.8),Color.WHITE,PLASTER)
 	box(Vector3(0,-.28,0),Vector3(6.15,1.42,4.95),Color.WHITE,STONE)
 	for j in 2:
@@ -73,6 +74,7 @@ func rampart():
 	var h:float = [2.8,4.4,7.8][tier]
 	var tex := timber() if tier==0 else STONE
 	var w:float = [.48,1.4,2.4][tier]
+	solid(Vector3(0,h/2,0),Vector3(12,h,w+.2))
 	box(Vector3(0,h/2-1,0),Vector3(12,h+2,w),Color.WHITE,tex)
 	if tier == 0:
 		for y in [.65,2.14]:
@@ -85,6 +87,7 @@ func rampart():
 			box(Vector3(i*2-5,h+.52,0),Vector3(1.24,1,w),Color.WHITE,STONE)
 
 func stall():
+	solid(Vector3(0,.52,0),Vector3(3.8,1.04,1.8))
 	box(Vector3(0,.52,0),Vector3(3.8,1.04,1.8),Color.WHITE,WOOD)
 	for x in [-1.76,1.76]:
 		box(Vector3(x,1.45,-.72),Vector3(.14,2.9,.14),DARK)
@@ -123,6 +126,7 @@ func storefront(id:int):
 	for side in [-1,1]:
 		box(Vector3(side*2.88,1.51,4.03),Vector3(.14,3.02,.14),BEAM)
 		box(Vector3(side*1.86,.47,3.55),Vector3(1.7,.94,.75),Color.WHITE,WOOD)
+		solid(Vector3(side*1.86,.47,3.6),Vector3(1.8,.94,.95))
 	for i in 10:
 		var x:float=-3+i*.6
 		var tint:=cloth if i%2==0 else cloth.lightened(.19)

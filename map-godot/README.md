@@ -42,7 +42,8 @@ Player mode (Tab or V to switch; first spawn south of Greenstream):
 
 ## Scope and checks
 
-This is an exploration scene. Buildings have no interiors or solid collision.
+This is an exploration scene. Buildings, walls, bridge rails and
+tree trunks are solid for the player. Buildings have no interiors.
 Rivers follow the terrain visually. The map has no fluid simulation.
 
 Run `godot --headless --import` then `godot --headless --script tests/world.gd`

@@ -145,5 +145,28 @@ func run():
 		for dx in [-55,0,55]:
 			for dz in [-58,0,58]:
 				if absf(g.height_at(c.x+dx,c.y-signf(c.y)*920+dz)-lake[1]-15)>.1: failed=true
+	# Solid buildings, open gates and reachable shop counters.
+	var into_house:=0
+	for site in market.sites:
+		var tr:Transform3D=site[1]
+		var front:Vector3=site[2]
+		var from:=Vector2(front.x,front.z)
+		if g.overlap(from)>.01:
+			print("Blocked shop front in ",g.Towns.TOWNS[site[3]][0])
+			failed=true
+		var end:Vector2=g.slide(from,Vector2(tr.origin.x,tr.origin.z))
+		if g.overlap(end)>.02 or end.distance_to(Vector2(tr.origin.x,tr.origin.z))<2.5: into_house+=1
+	if into_house>0:
+		print("Walked into shops: ",into_house)
+		failed=true
+	for gate in g.gate_sites:
+		var centre:=Vector2(g.Towns.TOWNS[gate[0]][4],g.Towns.TOWNS[gate[0]][5])
+		var out:Vector2=centre.direction_to(gate[1])
+		for lane in [-2,0,2]:
+			var goal:Vector2=gate[1]+out*8+out.orthogonal()*lane
+			if g.slide(goal-out*16,goal).distance_to(goal)>.05:
+				print("Gate blocked in ",g.Towns.TOWNS[gate[0]][0])
+				failed=true
+	print("Solid cells ",g.solids.size())
 	if failed: push_error("Generated world check failed")
 	quit(1 if failed else 0)
