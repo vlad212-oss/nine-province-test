@@ -698,12 +698,115 @@ func _shade_row(gz:int,heights:Array,rows:Array) -> void:
 func _on_all_cores(task:Callable,count:int) -> void:
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(task,count,-1,true))
 
+# Grade the same vertices that draw the terrain and support the player.
+# Mark every cell beneath the carriageway, including both shoulders.
+func _grade_corridors(heights:Array):
+	var scale_x:=WORLD_W/GRID_X
+	var scale_z:=WORLD_H/GRID_Z
+	var pitch:=GRID_X+1
+	var mask:=PackedByteArray()
+	mask.resize(pitch*(GRID_Z+1))
+	for entry in road_lines:
+		var line:PackedVector2Array=entry[1]
+		for i in line.size()-1:
+			var a:=line[i]
+			var b:=line[i+1]
+			var count:=ceili(a.distance_to(b)/10)
+			for j in count+1:
+				var p:=(a.lerp(b,float(j)/count)+Vector2(WORLD_W,WORLD_H)*.5)/Vector2(scale_x,scale_z)
+				for z in range(floori(p.y-.12),floori(p.y+.12)+2):
+					for x in range(floori(p.x-.12),floori(p.x+.12)+2):
+						mask[z*pitch+x]=1
+	# Keep each town on a common level when lowering a mountain pass.
+	var pads:=[]
+	var levels:=town_height+station_height
+	# A pass through a river valley must also drain downstream. Use the
+	# same four supporting vertices as height_at, ordered from head to mouth.
+	var beds:=[]
+	for i in channels.size():
+		var channel:PackedVector2Array=channels[i]
+		var bed:=[]
+		for j in channel.size():
+			var p:=channel[j if water_levels[i][0]>=water_levels[i][-1] else -1-j]
+			var cell:=Vector2i(((p+Vector2(WORLD_W,WORLD_H)*.5)/Vector2(scale_x,scale_z)).floor())
+			if cell.x>=0 and cell.y>=0 and cell.x<GRID_X and cell.y<GRID_Z and (bed.is_empty() or bed.back()!=cell):
+				bed.append(cell)
+		beds.append(bed)
+	for index in levels.size():
+		var c:Vector2
+		var r:float
+		if index<town_height.size():
+			var t:Array=Towns.TOWNS[index]
+			c=Vector2(t[4],t[5])
+			r=TIER_FOOTPRINT[t[2]]*.5+128
+		else:
+			c=WAYSTATIONS[index-town_height.size()][0]
+			r=172
+		var grid:=(c+Vector2(WORLD_W,WORLD_H)*.5)/Vector2(scale_x,scale_z)
+		var pad:Array=[]
+		for z in range(maxi(0,floori(grid.y-r/scale_z)),mini(GRID_Z+1,ceili(grid.y+r/scale_z)+1)):
+			for x in range(maxi(0,floori(grid.x-r/scale_x)),mini(GRID_X+1,ceili(grid.x+r/scale_x)+1)):
+				if ((Vector2(x,z)-grid)*Vector2(scale_x,scale_z)).length()<r:
+					pad.append(Vector2i(x,z))
+		pads.append(pad)
+	# Relax downhill from both directions. Beyond the shoulders, taper cuts
+	# into the surrounding hillside without changing the world border.
+	for step in 64:
+		var changed:=false
+		for bed in beds:
+			var ceiling:=INF
+			for c in bed:
+				for offset in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.ONE]:
+					var p:Vector2i=c+offset
+					var h:float=surface_rows[p.y][p.x]
+					if h<heights[p.y+MARGIN][p.x+MARGIN]-.001: ceiling=minf(ceiling,h)
+				if ceiling==INF: continue
+				for offset in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.ONE]:
+					var p:Vector2i=c+offset
+					if surface_rows[p.y][p.x]>ceiling+2.0:
+						surface_rows[p.y][p.x]=ceiling+2.0
+						changed=true
+		for i in pads.size():
+			var h:float=levels[i]
+			for p in pads[i]: h=minf(h,surface_rows[p.y][p.x])
+			levels[i]=h
+			for p in pads[i]:
+				if surface_rows[p.y][p.x]>h+.001:
+					surface_rows[p.y][p.x]=h
+					changed=true
+		for row in range(1,GRID_Z):
+			var z:=row if step%2==0 else GRID_Z-row
+			var data:PackedFloat64Array=surface_rows[z]
+			for col in range(1,GRID_X):
+				var x:=col if step%2==0 else GRID_X-col
+				var idx:=z*pitch+x
+				var limit:=.105 if mask[idx] else .33
+				var h:=minf(minf(data[x-1],data[x+1])+scale_x*limit,minf(surface_rows[z-1][x],surface_rows[z+1][x])+scale_z*limit)
+				if h<data[x]-.001 and (mask[idx] or step>0 and _near_cut(x,z,heights)):
+					data[x]=h
+					changed=true
+			surface_rows[z]=data
+		if not changed: break
+	station_height=levels.slice(town_height.size())
+	town_height=levels.slice(0,town_height.size())
+	for z in GRID_Z+1:
+		var row:PackedFloat64Array=heights[z+MARGIN]
+		for x in GRID_X+1: row[x+MARGIN]=surface_rows[z][x]
+		heights[z+MARGIN]=row
+
+func _near_cut(x:int,z:int,heights:Array)->bool:
+	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+		if surface_rows[z+d.y][x+d.x]<heights[z+d.y+MARGIN][x+d.x+MARGIN]-.001: return true
+	return false
+
 func _calculate_terrain() -> Array:
 	var heights := []
 	heights.resize(TERRAIN_Z+1)
 	_on_all_cores(_height_row.bind(heights),TERRAIN_Z+1)
 	for gz in range(MARGIN,GRID_Z+MARGIN+1):
 		surface_rows.append(heights[gz].slice(MARGIN,MARGIN+GRID_X+1))
+	road_lines=_plan_roads()
+	_grade_corridors(heights)
 	var rows := []
 	rows.resize(TERRAIN_Z+1)
 	_on_all_cores(_shade_row.bind(heights,rows),TERRAIN_Z+1)
@@ -734,6 +837,7 @@ func _calculate_terrain() -> Array:
 
 func _build_terrain() -> void:
 	_prepare_towns()
+	town_links=_road_pairs()
 	if saved_world.is_empty():
 		saved_world={"mesh":_calculate_terrain(),"rows":surface_rows,"towns":town_height,"stations":station_height,"levels":water_levels}
 	else:
@@ -834,10 +938,7 @@ var town_links := []
 const MAX_GRADE := .30
 const ROUTE_STEP := 70.0
 const ROUTE_MARGIN := 9   # extra search cells around the two gates
-const ROUTE_MOVES := [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),
-	Vector2i(1,1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(-1,-1),
-	Vector2i(2,1),Vector2i(2,-1),Vector2i(-2,1),Vector2i(-2,-1),
-	Vector2i(1,2),Vector2i(1,-2),Vector2i(-1,2),Vector2i(-1,-2)]
+const ROUTE_MOVES := [Vector2i(1,0),Vector2i(1,1),Vector2i(1,-1),Vector2i(2,1),Vector2i(2,-1)]
 
 func road_grade(a:Vector2,b:Vector2) -> float:
 	var n := maxi(1,ceili(a.distance_to(b)/35))
@@ -883,17 +984,17 @@ func _route(pair:Array) -> PackedVector2Array:
 		for move in ROUTE_MOVES:
 			var next:Vector2i = cell+move
 			if closed.has(next): continue
-			if next.x<-ROUTE_MARGIN or next.x>columns+ROUTE_MARGIN or absi(next.y)>ROUTE_MARGIN+columns/2: continue
+			if next.x>columns or absi(next.y)>ROUTE_MARGIN+columns/2: continue
 			var there:Array = _route_spot(next,start,dir,side,stride,walls,spots,target)
 			if there[2]: continue
 			var length:float = here[0].distance_to(there[0])
 			var middle:Vector2 = (here[0]+there[0])*.5
 			var h := height_at(middle.x,middle.y)
 			var grade := maxf(absf(h-here[1]),absf(there[1]-h))*2/length
-			var price := length*(1+pow(grade/.22,3)+(2.5 if there[3] else 0.0))
+			var price := length*(1+pow(minf(grade,.85)/.22,2)+(2.5 if there[3] else 0.0))
 			if came.has(cell):
 				var before:Vector2i = cell-came[cell]
-				price+=length*.35*absf(Vector2(before).angle_to(Vector2(move)))
+				price+=length*2.5*pow(Vector2(before).angle_to(Vector2(move)),2)
 			var total:float = best[cell]+price
 			if total>=best.get(next,INF): continue
 			var crossed := false
@@ -952,16 +1053,22 @@ func _route_spot(cell:Vector2i,start:Vector2,dir:Vector2,side:Vector2,stride:flo
 	spots[cell]=[p,height_at(p.x,p.y),blocked,_river_distance(p.x,p.y)<45]
 	return spots[cell]
 
-# Rounds the corners but keeps the first and last leg straight for the gates.
+# Repeated corner cutting leaves the gate centre lines straight through
+# the walls. Keep a short tangent beyond the gate on each end.
 func _smooth(points:PackedVector2Array) -> PackedVector2Array:
-	var line := PackedVector2Array([points[0],points[1]])
-	for i in range(1,points.size()-2):
-		var p := points[i]
-		var q := points[i+1]
-		if i>1: line.append(p.lerp(q,.25))
-		if i<points.size()-3: line.append(p.lerp(q,.75))
-	line.append(points[-2])
-	line.append(points[-1])
+	var line:=points
+	for pass_index in 3:
+		var next:=PackedVector2Array([line[0]])
+		for i in range(1,line.size()-1):
+			var p:=line[i]
+			var incoming:=p.distance_to(line[i-1])*.25
+			var outgoing:=p.distance_to(line[i+1])*.25
+			if i==1: incoming=12.0/pow(2,pass_index)
+			if i==line.size()-2: outgoing=12.0/pow(2,pass_index)
+			next.append(p.move_toward(line[i-1],incoming))
+			next.append(p.move_toward(line[i+1],outgoing))
+		next.append(line[-1])
+		line=next
 	return line
 
 # Small binary heap; sorting the whole queue each step is far too slow.
@@ -993,48 +1100,6 @@ func _pop(heap:Array) -> Array:
 		i=child
 	return top
 
-# A bridge deck is 60 m long and straight, so the road over it must be too.
-func _straighten_crossings(line:PackedVector2Array) -> PackedVector2Array:
-	if line.size()<3: return line
-	for attempt in 6:
-		var fixed := false
-		for i in line.size()-1:
-			var hit:Variant = _water_crossing(line[i],line[i+1])
-			if hit==null: continue
-			var dir := line[i].direction_to(line[i+1])
-			if line[i].distance_to(hit)>=31 and line[i+1].distance_to(hit)>=31: continue
-			var before := hit as Vector2-dir*34
-			var after := hit as Vector2+dir*34
-			var result := PackedVector2Array()
-			for j in line.size():
-				if j==i+1:
-					result.append(before)
-					result.append(after)
-				# Drop the bends that would sit on the deck, never the ends.
-				var fixed_point := j<2 or j>line.size()-3
-				if fixed_point or line[j].distance_to(hit)>52: result.append(line[j])
-			if result.size()==line.size() and result==line: continue
-			line=result
-			fixed=true
-			break
-		if not fixed: break
-	return line
-
-# Where a road would cross itself, skip the loop.
-func _cut_loops(line:PackedVector2Array) -> PackedVector2Array:
-	var i := 0
-	while i<line.size()-3:
-		for j in range(line.size()-2,i+1,-1):
-			var hit:Variant = Geometry2D.segment_intersects_segment(line[i],line[i+1],line[j],line[j+1])
-			if hit==null: continue
-			var short := line.slice(0,i+1)
-			short.append(hit)
-			short.append_array(line.slice(j+1))
-			line=short
-			break
-		i+=1
-	return line
-
 func _water_crossing(a:Vector2,b:Vector2) -> Variant:
 	var middle := (a+b)*.5
 	for segment in river_cells.get(Vector2i((middle/256).floor()),[]):
@@ -1051,18 +1116,23 @@ func road_distance(p:Vector2) -> float:
 
 # Clip each ribbon to the terrain grid. Every resulting triangle sits on
 # exactly one ground face, even when crossing a steep valley.
-func _ribbon(st:SurfaceTool, a:Vector2,b:Vector2,width:float,lift:float):
+func _ribbon(st:SurfaceTool, a:Vector2,b:Vector2,width:float,lift:float,left:=Vector2.ZERO,right:=Vector2.ZERO):
 	var tangent := (b-a).normalized()
 	var side := Vector2(-tangent.y,tangent.x)*width*.5
+	if left==Vector2.ZERO: left=side
+	if right==Vector2.ZERO: right=side
 	var grid := Vector2(WORLD_W/GRID_X,WORLD_H/GRID_Z)
 	var origin := Vector2(-WORLD_W,-WORLD_H)*.5
 	var steps := ceili(a.distance_to(b)/100)
 	for j in steps:
 		var p := a.lerp(b,float(j)/steps)
 		var q := a.lerp(b,float(j+1)/steps)
-		var strip := PackedVector2Array([p-side,q-side,q+side,p+side])
-		var low := ((p.min(q)-side.abs()-origin)/grid).floor()
-		var high := ((p.max(q)+side.abs()-origin)/grid).floor()
+		var start_side:=left.lerp(right,float(j)/steps)
+		var end_side:=left.lerp(right,float(j+1)/steps)
+		var reach:=start_side.abs().max(end_side.abs())
+		var strip := PackedVector2Array([p-start_side,q-end_side,q+end_side,p+start_side])
+		var low := ((p.min(q)-reach-origin)/grid).floor()
+		var high := ((p.max(q)+reach-origin)/grid).floor()
 		for x in range(maxi(0,int(low.x)),mini(GRID_X,int(high.x)+1)):
 			for z in range(maxi(0,int(low.y)),mini(GRID_Z,int(high.y)+1)):
 				var u := origin+Vector2(x,z)*grid
@@ -1090,7 +1160,14 @@ func _plan_roads() -> Array:
 	var lines := []
 	planned_roads = []
 	for entry in order:
-		var line := _cut_loops(_straighten_crossings(_route(entry[2])))
+		var line := _route(entry[2])
+		if line.size()>2:
+			var valid:=true
+			for k in line.size()-1:
+				if _water_crossing(line[k],line[k+1])!=null:
+					valid=false
+					break
+			if not valid: line=PackedVector2Array([line[0],line[-1]])
 		lines.append([entry[2],line])
 		for k in line.size()-1: planned_roads.append([line[k],line[k+1]])
 	return lines
@@ -1146,15 +1223,23 @@ func _build_roads_and_bridges():
 	path.begin(Mesh.PRIMITIVE_TRIANGLES)
 	river.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in channels.size(): _water_strip(river,i)
-	town_links = _road_pairs()
-	if not saved_world.has("lines"): saved_world["lines"]=_plan_roads()
+	if not saved_world.has("lines"): saved_world["lines"]=road_lines
 	road_lines = saved_world.lines
 	for entry in road_lines:
 		var pair:Array = entry[0]
 		var line:PackedVector2Array = entry[1]
 		var width := 8.0 if Towns.TOWNS[pair[0]][2] in ["main","big"] else 5.0
+		# Use the same edge on both sides of each bend so the road
+		# cannot overlap itself or expose a wedge of grass.
+		var edge:=line[0].direction_to(line[1]).orthogonal()*(width*.5)
 		for k in line.size()-1:
-			_lay_road(path,line[k],line[k+1],width)
+			var normal:=line[k].direction_to(line[k+1]).orthogonal()
+			var join:=normal
+			if k+2<line.size():
+				join=(normal+line[k+1].direction_to(line[k+2]).orthogonal()).normalized()
+			var next_edge:=join*(width*.5/maxf(.75,join.dot(normal)))
+			_lay_road(path,line[k],line[k+1],width,edge,next_edge)
+			edge=next_edge
 	for t in Towns.TOWNS:
 		var center := Vector2(t[4],t[5])
 		_ribbon(squares,center-Vector2(22,0),center+Vector2(22,0),44,PLAZA_LIFT)
@@ -1176,7 +1261,7 @@ func _build_roads_and_bridges():
 		mi.material_override=mat
 		world.add_child(mi)
 
-func _lay_road(path:SurfaceTool,a:Vector2,b:Vector2,width:float):
+func _lay_road(path:SurfaceTool,a:Vector2,b:Vector2,width:float,start_edge:Vector2,end_edge:Vector2):
 	var edge := [a,b,width*.5]
 	roads.append([a,b])
 	var steps := ceili(a.distance_to(b)/64)
@@ -1189,9 +1274,7 @@ func _lay_road(path:SurfaceTool,a:Vector2,b:Vector2,width:float):
 				if not road_cells.has(cell): road_cells[cell]=[]
 				var bucket:Array = road_cells[cell]
 				if bucket.is_empty() or bucket.back()!=edge: bucket.append(edge)
-	# Overlap the bends slightly so no gap opens on the outside.
-	var lap := a.direction_to(b)*width*.25
-	_ribbon(path,a-lap,b+lap,width,ROAD_LIFT)
+	_ribbon(path,a,b,width,ROAD_LIFT,start_edge,end_edge)
 	var reach := Rect2(a,Vector2.ZERO).expand(b)
 	for piece in _river_pieces():
 		if not reach.intersects(piece[0],true): continue
