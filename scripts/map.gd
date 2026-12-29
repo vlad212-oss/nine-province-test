@@ -128,6 +128,7 @@ func _ready() -> void:
 	_build_places()
 	_build_trees()
 	_outcrops()
+	habitats.build(self)
 	_build_labels()
 	_build_hud()
 	add_child(market)
@@ -667,7 +668,7 @@ func _terrain_colour(x: float, z: float, h: float, slope: float) -> Color:
 		col=col.lerp(Color(.26,.46,.32),.58*(1.0-smoothstep(28,130,river_dist)))
 	if h < 16.0 and river_dist < 46.0:
 		col = Color(0.14, 0.32, 0.44)            # river water in the channel
-	return col
+	return Habitat.tint(Vector2(x,z),col)
 
 const TERRAIN_X := GRID_X+2*MARGIN*FINE
 const TERRAIN_Z := GRID_Z+2*MARGIN*FINE
@@ -988,6 +989,15 @@ func _calculate_terrain() -> Array:
 	_on_all_cores(_refine_row.bind(heights,held,fine,firm),TERRAIN_Z+1)
 	fine=_soften(fine,firm,2)
 	_raise_summits(fine,away)
+	# Level the vertices supporting the wetland pools before baking the mesh.
+	for c in [Habitat.MARSH,Habitat.SPA]:
+		var grid:=Vector2(WORLD_W/GRID_X,WORLD_H/GRID_Z)
+		var at:Vector2=c/grid+Vector2(TERRAIN_X,TERRAIN_Z)*.5
+		var level:float=fine[roundi(at.y)][roundi(at.x)]
+		for z in range(floori(at.y)-4,ceili(at.y)+5):
+			for x in range(floori(at.x)-4,ceili(at.x)+5):
+				var radius:=((Vector2(x,z)-at)*grid).length()
+				fine[z][x]=lerpf(level,fine[z][x],smoothstep(102,120,radius))
 	heights=fine
 	surface_rows.clear()
 	for gz in range(MARGIN*FINE,GRID_Z+MARGIN*FINE+1):
@@ -1570,7 +1580,7 @@ func walk_height(x:float,z:float) -> float:
 		if absf(along)<30 and absf(d.cross(bridge[1]))<4.35:
 			var u := clampf(along/5+6,0,11.9999)
 			y=maxf(y,lerpf(bridge[2][int(u)],bridge[2][int(u)+1],u-floorf(u)))
-	return y
+	return habitats.floor_at(p,y)
 
 # ---------------------------------------------------------------- towns ---
 
@@ -1900,6 +1910,8 @@ func _build_towns():
 	_build_lakes()
 	_flush()
 
+const Habitat=preload("res://assets/nanling/habitats.gd")
+var habitats:=Habitat.new()
 var tree_count := 0
 
 func _build_trees():
@@ -1942,7 +1954,7 @@ func _build_trees():
 					if _by_port(index,Vector2(x,z)): near_town=true
 					if Vector2(x,z).distance_to(Vector2(town[4],town[5])) < TIER_FOOTPRINT[town[2]]*.5+10:
 						near_town=true
-		if near_town or _on_stairs(Vector2(x,z)): continue
+		if near_town or Habitat.reserved(Vector2(x,z)) or _on_stairs(Vector2(x,z)): continue
 		var height := rng.randf_range(5.2,12.0)
 		var tex := Regions.path(region,"tree_a" if rng.randf()<.62 else "tree_b")
 		if not groups.has(tex): groups[tex]=[]
@@ -2020,7 +2032,7 @@ func _on_stairs(p:Vector2)->bool:
 	return false
 
 func _open_ground(p:Vector2)->bool:
-	if _on_stairs(p): return false
+	if _on_stairs(p) or Habitat.reserved(p) and habitats.paths.is_empty(): return false
 	if absf(p.x)>=WORLD_W*.5 or absf(p.y)>=WORLD_H*.5: return false
 	var y:=height_at(p.x,p.y)
 	if y<3 or road_distance(p)<9 or _river_distance(p.x,p.y)<32 or overlap(p)>0: return false
