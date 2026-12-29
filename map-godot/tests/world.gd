@@ -235,6 +235,14 @@ func run():
 			if g.slide(goal-out*16,goal).distance_to(goal)>.05:
 				print("Gate blocked in ",g.Towns.TOWNS[gate[0]][0])
 				failed=true
+	for ti in g.ports:
+		var tr:Transform3D=g.ports[ti]
+		var shore:=tr*Vector3(0,0,-3.5)
+		var deck_end:=tr*Vector3(0,0,8)
+		var goal:=Vector2(deck_end.x,deck_end.z)
+		if g.slide(Vector2(shore.x,shore.z),goal).distance_to(goal)>.1:
+			print("Dock blocked in ",g.Towns.TOWNS[ti][0])
+			failed=true
 	print("Solid cells ",g.solids.size())
 	if failed: push_error("Generated world check failed")
 	quit(1 if failed else 0)

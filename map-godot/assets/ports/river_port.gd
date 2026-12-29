@@ -21,6 +21,7 @@ static func build(m,large:bool):
 	for x in [cx-2.25,cx+2.25]:
 		for z in [1.0,5.0]:
 			m.box(Vector3(x,2,z),Vector3(.22,3.2,.22),DARK)
+			m.solid(Vector3(x,2,z),Vector3(.22,3.2,.22))
 			m.box(Vector3(x,3.47,z),Vector3(.4,.25,.4),RED)
 	for side in [-1,1]:
 		var edge:float=3.0+side*2.7
@@ -30,11 +31,13 @@ static func build(m,large:bool):
 	for i in (7 if large else 4):
 		var p:=Vector3(cx-1.25+(i%3)*1.24,1.0+floorf(i/6.0),2+floorf((i%6)/3.0)*1.15)
 		m.box(p,Vector3(1.05,1,1),Color("b67b45"))
+		if i<6: m.solid(p,Vector3(1.05,1,1))
 		for dx in [-.34,.34]:
 			m.box(p+Vector3.RIGHT*dx,Vector3(.075,1.04,1.04),DARK)
 	for side in [-1,1]:
 		var p:=Vector3(side*2.4,.48,-1)
 		m.box(p+Vector3.UP*1.72,Vector3(.15,3.44,.15),DARK)
+		m.solid(p+Vector3.UP*1.72,Vector3(.15,3.44,.15))
 		m.box(p+Vector3.UP*3.35,Vector3(1.42,.12,.17),RED)
 		m.drum(p+Vector3(-side*.51,2.54,0),.24,.24,.66,Color("ff572b"),10,true)
 	# A shallow hull with upturned ends and a woven arched canopy.
@@ -43,6 +46,7 @@ static func build(m,large:bool):
 
 static func boat(m,x:float,z:float):
 	var centre:=Vector3(x,.1,z)
+	m.solid(centre+Vector3.UP*.5,Vector3(8.4,1.2,2.3))
 	for i in range(-8,9):
 		var u:=absf(i/8.0)
 		var width:=2.46-1.95*pow(u,3)

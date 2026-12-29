@@ -363,12 +363,12 @@ func _natural_height(x:float,z:float) -> float:
 				clear=minf(clear,Vector2(x,z).distance_to(Vector2(t[4],t[5]))-float(TIER_FOOTPRINT[t[2]])*.5)
 	return lerpf(base,h,smoothstep(230,730,clear))
 
-## Level for a flattened site. By a river it sits just above the water, so
-## the river never has to climb onto the site.
+## Level for a flattened site. By a river it is level with the water, so the
+## river never climbs onto the site and docks meet the surface.
 func _site_level(x:float,z:float,reach:float) -> float:
 	var h:=_river_shape(x,z,_natural_height(x,z))
 	var v:=_valley(x,z)
-	if v.x<reach: h=lerpf(v.y+3.0,h,smoothstep(reach-130,reach,v.x))
+	if v.x<reach: h=lerpf(v.y,h,smoothstep(reach-130,reach,v.x))
 	return maxf(h,5.0)
 
 func _raw_height(x: float, z: float) -> float:
@@ -587,7 +587,7 @@ func _terrain_sample(x:float,z:float) -> float:
 			h=lerpf(station_height[k],h,smoothstep(172,395,distance))
 	h = lerpf(level,h,smoothstep(138.0,355.0,closest))
 	# Settlements flatten their surroundings, so cut the river back in: a full
-	# valley outside the walls, and a narrow bed below the streets inside.
+	# valley outside the walls, and only a narrow bed inside.
 	var v := _valley(x,z)
 	if v.x==INF: return h
 	var narrow := lerpf(v.y,h,smoothstep(30.0,80.0,v.x))
