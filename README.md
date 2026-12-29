@@ -49,6 +49,13 @@ Player mode (Tab or V to switch; first spawn south of Greenstream):
 - Terrain following at 1.7 m eye height; switching back to free cam
   keeps your position. F2 toggles the FPS counter (60 FPS cap).
 
+## Start-up
+
+The first start calculates the terrain and roads and saves them to
+`user://world_cache.bin`. Later starts read that file. It is calculated again
+by itself when the world code or the town list changes, so nothing needs to be
+cleared by hand. See scripts/world_cache.gd.
+
 ## Scope and checks
 
 This is an exploration scene. Buildings, walls, bridge rails and
