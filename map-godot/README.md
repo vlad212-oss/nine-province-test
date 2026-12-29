@@ -43,7 +43,7 @@ Player mode (Tab or V to switch; first spawn south of Greenstream):
 ## Scope and checks
 
 This is an exploration scene. Buildings have no interiors or solid collision.
-Rivers follow the terrain visually. The map has no fluid simulation.
+Rivers cut valleys and always run downhill. The map has no fluid simulation.
 
 Run `godot --headless --import` then `godot --headless --script tests/world.gd`
 from this directory to check the generated world.
