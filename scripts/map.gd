@@ -845,27 +845,101 @@ func _held_points() -> Array:
 ## fades out between CUT_NEAR and CUT_FAR squares away from anything held.
 const CUT_NEAR := 1.5
 const CUT_FAR := 8.0
+const VALLEY_SQUARES := 12.0
 
-func _restore_hills(heights:Array,before:Array,held:Array) -> void:
+func _restore_hills(heights:Array,before:Array,held:Array) -> Array:
 	var away:=[]
-	for row in held:
+	var level:=[]   # height of the nearest held point
+	for z in held.size():
 		var squares:=PackedFloat64Array()
-		for h in row: squares.append(0.0 if h>0 else 99.0)
+		for h in held[z]: squares.append(0.0 if h>0 else 99.0)
 		away.append(squares)
+		level.append(heights[z].duplicate())
 	# Distance in squares, swept once from each corner.
 	var last_z:=away.size()-1
 	var last_x:int=away[0].size()-1
-	for z in range(1,last_z+1):
-		for x in range(1,last_x): away[z][x]=minf(away[z][x],minf(minf(away[z][x-1],away[z-1][x])+1,minf(away[z-1][x-1],away[z-1][x+1])+1.4))
-	for z in range(last_z-1,-1,-1):
-		for x in range(last_x-1,0,-1): away[z][x]=minf(away[z][x],minf(minf(away[z][x+1],away[z+1][x])+1,minf(away[z+1][x-1],away[z+1][x+1])+1.4))
+	for sweep in 2:
+		var back:=1 if sweep==0 else -1
+		for row in range(1,last_z+1):
+			var z:=row if sweep==0 else last_z-row
+			for col in range(1,last_x):
+				var x:=col if sweep==0 else last_x-col
+				for side in [Vector2i(-back,0),Vector2i(0,-back),Vector2i(-1,-back),Vector2i(1,-back)]:
+					var far:float=away[z+side.y][x+side.x]+(1.4 if side.x!=0 and side.y!=0 else 1.0)
+					if far>=away[z][x]: continue
+					away[z][x]=far
+					level[z][x]=level[z+side.y][x+side.x]
 	for z in last_z+1:
 		for x in last_x+1:
-			if heights[z][x]<before[z][x]: heights[z][x]=lerpf(heights[z][x],before[z][x],smoothstep(CUT_NEAR,CUT_FAR,away[z][x]))
+			var d:float=away[z][x]
+			if d<=0: continue
+			var h:float=heights[z][x]
+			if h<before[z][x]: h=lerpf(h,before[z][x],smoothstep(CUT_NEAR,CUT_FAR,d))
+			# A round valley: gentle beside the road, steeper further up.
+			if d<VALLEY_SQUARES: h=minf(h,level[z][x]+WORLD_W/COARSE_X*(.16*d+.05*d*d))
+			heights[z][x]=h
+	return away
+
+## Rounds off hard folds and ridges. Held points stay, and pull their
+## neighbours less the further away those are.
+func _soften(rows:Array,firm:Array,passes:int) -> Array:
+	for step in passes:
+		var next:=[]
+		next.resize(rows.size())
+		_on_all_cores(_soften_row.bind(rows,firm,next),rows.size())
+		rows=next
+	return rows
+
+func _soften_row(z:int,rows:Array,firm:Array,next:Array) -> void:
+	var row:PackedFloat64Array=rows[z].duplicate()
+	if z>0 and z<rows.size()-1:
+		var up:PackedFloat64Array=rows[z-1]
+		var own:PackedFloat64Array=rows[z]
+		var down:PackedFloat64Array=rows[z+1]
+		var fixed:PackedFloat64Array=firm[z]
+		for x in range(1,row.size()-1):
+			if fixed[x]>=1: continue
+			var mean:=(up[x-1]+up[x+1]+down[x-1]+down[x+1]+2*(up[x]+down[x]+own[x-1]+own[x+1])+4*own[x])/16
+			row[x]=lerpf(mean,own[x],fixed[x])
+	next[z]=row
+
+## Mountains with a real top: centre, height, radius. Each centre is the middle
+## of a ground square, so shrines stand on a small level top. The markers in
+## places.gd are the same spots, but Celestial Peak's is halfway up its stairs.
+const SUMMITS := [
+	[Vector2(1434.7,2273.4),1000.0,1100.0],     # Celestial Peak
+	[Vector2(753.8,-2695.3),560.0,520.0],      # Mount Song
+	[Vector2(-3525.9,5882.8),950.0,640.0],     # Hundred Thousand Peaks
+	[Vector2(-6881.5,3726.6),910.0,800.0],     # Rim Mountains
+]
+const TERRACE := 65.0   # metres of rounded ground on top
+
+## Raises the ground towards each summit, steeper near the top, and leaves
+## roads, towns and rivers as they are.
+func _raise_summits(fine:Array,away:Array) -> void:
+	var step:=Vector2(WORLD_W/GRID_X,WORLD_H/GRID_Z)
+	var origin:=-Vector2(WORLD_W,WORLD_H)*.5-step*MARGIN*FINE
+	for summit in SUMMITS:
+		var middle:Vector2i=Vector2i(((summit[0]-origin)/step).round())
+		var lift:float=summit[1]-fine[middle.y][middle.x]
+		var reach:Vector2i=Vector2i((Vector2.ONE*summit[2]/step).ceil())
+		for z in range(middle.y-reach.y,middle.y+reach.y+1):
+			for x in range(middle.x-reach.x,middle.x+reach.x+1):
+				var distance:float=(origin+Vector2(x,z)*step).distance_to(summit[0])
+				var part:float=(sqrt(distance*distance+TERRACE*TERRACE)-TERRACE)/(summit[2]-TERRACE)
+				if part>=1: continue
+				var i:int=x/FINE
+				var j:int=z/FINE
+				var u:=float(x)/FINE-i
+				var v:=float(z)/FINE-j
+				var free:float=lerpf(lerpf(away[j][i],away[j][i+1],u),lerpf(away[j+1][i],away[j+1][i+1],u),v)
+				fine[z][x]+=lift*pow(1-part,2)*smoothstep(0,2.5,free)
+		var corner:=Vector2i(((summit[0]-origin)/step).floor())
+		for offset in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.ONE]: fine[corner.y+offset.y][corner.x+offset.x]=summit[1]
 
 ## One row of the finished ground: a smooth curve through the coarse points,
 ## and the straight triangles between them wherever a point is held.
-func _refine_row(gz:int,coarse:Array,held:Array,fine:Array) -> void:
+func _refine_row(gz:int,coarse:Array,held:Array,fine:Array,firm:Array) -> void:
 	var last_x:=COARSE_X+2*MARGIN
 	var last_z:=COARSE_Z+2*MARGIN
 	var j:=mini(gz/FINE,last_z-1)
@@ -879,6 +953,7 @@ func _refine_row(gz:int,coarse:Array,held:Array,fine:Array) -> void:
 	var across:=PackedFloat64Array()
 	for x in last_x+1: across.append(cubic_interpolate(r1[x],r2[x],r0[x],r3[x],v))
 	var row:=PackedFloat64Array()
+	var holds:=PackedFloat64Array()
 	for gx in TERRAIN_X+1:
 		var i:=mini(gx/FINE,last_x-1)
 		var u:=float(gx)/FINE-i
@@ -890,7 +965,9 @@ func _refine_row(gz:int,coarse:Array,held:Array,fine:Array) -> void:
 		var flat:=a+(b-a)*u+(c-a)*v if u+v<=1.0 else d+(c-d)*(1-u)+(b-d)*(1-v)
 		var hold:=lerpf(lerpf(hold_1[i],hold_1[i+1],u),lerpf(hold_2[i],hold_2[i+1],u),v)
 		row.append(lerpf(curve,flat,hold))
+		holds.append(hold)
 	fine[gz]=row
+	firm[gz]=holds
 
 func _calculate_terrain() -> Array:
 	var heights := []
@@ -902,10 +979,15 @@ func _calculate_terrain() -> Array:
 	var before := heights.map(func(row): return row.duplicate())
 	_grade_corridors(heights)
 	var held := _held_points()
-	_restore_hills(heights,before,held)
+	var away := _restore_hills(heights,before,held)
+	heights=_soften(heights,held,4)
 	var fine := []
 	fine.resize(TERRAIN_Z+1)
-	_on_all_cores(_refine_row.bind(heights,held,fine),TERRAIN_Z+1)
+	var firm := []
+	firm.resize(TERRAIN_Z+1)
+	_on_all_cores(_refine_row.bind(heights,held,fine,firm),TERRAIN_Z+1)
+	fine=_soften(fine,firm,2)
+	_raise_summits(fine,away)
 	heights=fine
 	surface_rows.clear()
 	for gz in range(MARGIN*FINE,GRID_Z+MARGIN*FINE+1):
@@ -1923,8 +2005,8 @@ func _thicken(groups:Dictionary):
 		var count:=trees.size()
 		for j in count*12:
 			if trees.size()==2*count: break
-			var tr:Transform3D=trees[j%count]
-			var p:=Vector2(tr.origin.x,tr.origin.z)+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(6,34)
+			var tree:Transform3D=trees[j%count]
+			var p:=Vector2(tree.origin.x,tree.origin.z)+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(6,34)
 			if not _open_ground(p): continue
 			var h:=rng.randf_range(5.2,11.0)
 			trees.append(Transform3D(Basis.from_scale(Vector3.ONE*h),Vector3(p.x,height_at(p.x,p.y)+h*.48,p.y)))

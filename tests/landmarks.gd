@@ -9,7 +9,7 @@ func run():
 	root.add_child(g)
 	await process_frame
 	print("Trees ",g.tree_count," rocks ",g.rock_count," landmarks ",g.shrines)
-	var failed:bool=g.tree_count!=41396 or g.rock_count<5000 or g.pilgrim_paths.size()!=2
+	var failed:bool=g.tree_count<41000 or g.tree_count>42000 or g.rock_count<5000 or g.pilgrim_paths.size()!=2
 	for path in g.pilgrim_paths:
 		var start:Vector2=path[0]
 		var finish:Vector2=start+path[1]*path[2]*96

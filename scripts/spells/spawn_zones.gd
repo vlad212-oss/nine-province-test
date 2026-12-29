@@ -5,7 +5,7 @@ extends RefCounted
 const Beast:=preload("res://assets/beasts/spirit_beast.gd")
 const WAKE:=360.0      # metres outside the circle; beasts appear at 240
 const SLEEP:=520.0
-const STEEP:=.65       # beasts climb slopes of up to 65%
+const STEEP:=.8        # beasts climb slopes of up to 80%
 const CELL:=1300.0     # one possible wilderness zone in each square
 
 ## Natural places by kind: weakest realm, strongest realm, number of beasts.
