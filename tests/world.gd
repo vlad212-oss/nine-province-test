@@ -5,7 +5,7 @@ func _initialize():
 func run():
 	var g=load("res://main.tscn").instantiate()
 	g.market.save_path="user://world_test_bag.cfg"
-	for end in ["",".old"]: DirAccess.remove_absolute(g.market.save_path+end)
+	preload("res://scripts/safe_save.gd").erase(g.market.save_path)
 	root.add_child(g)
 	await process_frame
 	var failed=false

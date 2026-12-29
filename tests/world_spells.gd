@@ -33,6 +33,7 @@ func run():
 	if FileAccess.file_exists(PATH): DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	g.spellbook.book.file=PATH
 	g.cultivation.save_path="user://world_spells_test_path.cfg"
+	preload("res://scripts/safe_save.gd").erase(g.cultivation.save_path)
 	root.add_child(g)
 	await process_frame
 	var m=g.magic
@@ -110,6 +111,42 @@ func run():
 		check(m.shots.is_empty() or row[2]=="hunt",row[0]+" shot ends")
 		check(g.overlap(Vector2(g.player_pos.x,g.player_pos.z))<=.02,row[0]+" leaves the player free")
 	print("Cast 120 spells, attacks ",attacks)
+
+	# Meditating gathers qi, more of it where strong beasts live, and stops when you move.
+	fresh(m,stand)
+	var path=g.cultivation
+	m.meditate()
+	for i in 100: m.tick(.05)
+	check(m.meditating and path.gathered>=9.9,"Meditation gathers nothing")
+	g.player_pos.x+=1
+	m.tick(.05)
+	check(not m.meditating,"Walking does not end meditation")
+	var peak=m.zones.filter(func(z): return z.name=="Celestial Peak")[0]
+	fresh(m,Vector3(peak.centre.x,g.walk_height(peak.centre.x,peak.centre.y),peak.centre.y))
+	m.meditate()
+	check(m.thickness==16,"Qi on Celestial Peak")
+	m._rise()
+	var copy=path.get_script().new()
+	copy.save_path=path.save_path
+	copy.load_progress()
+	check(is_equal_approx(copy.gathered,path.gathered),"Qi is not saved")
+	copy.free()
+	# The same spell hits harder, and you hold more, at a higher realm.
+	var dealt:=[]
+	var pools:=[]
+	for realm in 8:
+		path.realm=realm
+		path.stage=0
+		dummy.hp=dummy.FULL
+		dummy.down=0
+		dummy.mark=0
+		m.boost=0
+		m.strike(dummy,10,"bolt")
+		dealt.append(roundi(dummy.FULL-dummy.hp))
+		pools.append([m.max_qi(),m.max_health()])
+	check(dealt==[10,13,17,23,30,40,55,80],"Spell strength "+str(dealt))
+	check(pools[0]==[100.0,5.0] and pools[7]==[600.0,12.0],"Qi and spirit points "+str(pools))
+	path.realm=0
 
 	# Blinks never end inside anything, in towns full of houses.
 	var rng:=RandomNumberGenerator.new()

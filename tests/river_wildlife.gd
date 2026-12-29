@@ -12,6 +12,8 @@ func check(ok:bool,what:String):
 
 func run():
 	var g=load("res://main.tscn").instantiate()
+	g.cultivation.save_path="user://river_wildlife_test_path.cfg"
+	preload("res://scripts/safe_save.gd").erase(g.cultivation.save_path)
 	root.add_child(g)
 	g.set_process(false)
 	var river=g.world.get_node("RiverSurface")

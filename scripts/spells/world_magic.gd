@@ -5,12 +5,17 @@ extends Control
 const Book=preload("res://scripts/spells/catalog.gd")
 const Fx=preload("res://scripts/spells/spell_fx.gd")
 const Dummy=preload("res://scripts/spells/training_dummy.gd")
-const MAX_HEALTH:=5
+## Qi gathered from a beaten beast, by realm.
+const BEAST_QI:=[5,15,40,120,350,900,2500,6000]
 const NOVA_RANGE:=12.0
 var g                 # the map
 var book:Book
 var qi:=100.0
-var health:=float(MAX_HEALTH)
+var health:=5.0
+var meditating:=false
+var seat:=Vector3.ZERO
+var thickness:=2.0    # qi gathered per second where you sit
+var unsaved:=0.0
 var timers:=PackedFloat32Array()
 var shots:Array=[]
 var bursts:Array=[]   # [position, age, colour, size]
@@ -65,6 +70,9 @@ func wildlife(dt:float):
 		if beast.beaten:
 			beast.beaten=false
 			g.loot.spill(g,beast)
+			g.cultivation.gathered+=BEAST_QI[beast.realm]
+			g.cultivation.store()
+			say("+%d qi"%BEAST_QI[beast.realm],1.2)
 		if beast.down>0 and beast.down<33.8: _lose(beast)
 
 ## The body has faded. Its zone sends another beast later, somewhere else.
@@ -85,6 +93,8 @@ func setup(map,new_book:Book):
 	book=new_book
 	timers.resize(Book.DATA.size())
 	zones=Zones.build(g)
+	qi=max_qi()
+	health=max_health()
 	for gate in g.gate_sites:
 		if not dummies.has(gate[0]): _place(gate[0],gate[1])
 
@@ -112,7 +122,34 @@ func _place(ti:int,gate:Vector2):
 				g._block(p,Vector2.RIGHT,Vector2.ONE*.25,dummy.spot.y+2.1)
 			return
 
+## Your realm and stage decide how strong you are outside the trials.
+func might() -> float: return g.cultivation.share(g.cultivation.POWER)
+func max_qi() -> float: return g.cultivation.share(g.cultivation.POOL)
+func max_health() -> float: return float(g.cultivation.SPIRIT[g.cultivation.realm])
+
+## Sit still and gather qi. It is thicker where strong beasts live.
+func meditate():
+	if meditating:
+		_rise()
+		return
+	if not g.on_ground:
+		say("Stand on the ground first")
+		return
+	meditating=true
+	seat=g.player_pos
+	thickness=2
+	var here:=Vector2(seat.x,seat.z)
+	for zone in zones:
+		if zone.centre.distance_to(here)<zone.radius: thickness=maxf(thickness,2+2*zone.high)
+
+func _rise():
+	if not meditating: return
+	meditating=false
+	unsaved=0
+	g.cultivation.store()
+
 func reset():
+	_rise()
 	shots.clear()
 	bursts.clear()
 
@@ -137,6 +174,9 @@ func handle(event:InputEvent) -> bool:
 		if key==KEY_F:
 			cast()
 			return true
+		if key==KEY_M:
+			meditate()
+			return true
 		if key>=KEY_1 and key<=KEY_9:
 			book.select(key-KEY_1)
 			return true
@@ -145,6 +185,7 @@ func handle(event:InputEvent) -> bool:
 ## A beast landed a hit: red frame and a message, so it is never silent.
 func hurt_by(attacker:String):
 	hurt_flash=.35
+	_rise()
 	say(attacker+" hits you",.9)
 
 func say(message:String,seconds:=.7):
@@ -152,6 +193,7 @@ func say(message:String,seconds:=.7):
 	feedback_time=seconds
 
 func cast():
+	_rise()
 	var id:int=book.ready
 	var row:Array=Book.DATA[id]
 	var effect:String=row[2]
@@ -176,7 +218,7 @@ func cast():
 	match effect:
 		"ward": guard=maxf(guard,1.1+power*.035)
 		"reflect": mirror=4
-		"focus": qi=minf(100,qi+35)
+		"focus": qi=minf(max_qi(),qi+35)
 		"rebirth": rebirth=15
 		"slow": slow=5
 		"haste": haste=6
@@ -185,15 +227,15 @@ func cast():
 		"decoy":
 			decoy=g.player_pos+Vector3.UP*1.2
 			decoy_time=4
-		"heal": health=minf(MAX_HEALTH,health+1+int(power/35.0))
-		"cleanse": health=minf(MAX_HEALTH,health+1)
+		"heal": health=minf(max_health(),health+1+int(power/35.0))
+		"cleanse": health=minf(max_health(),health+1)
 		"clean": pass
 		"leap":
 			g.player_vel_y=8.0+power*.06
 			g.on_ground=false
 		"blink","phase": _blink(flat,power,effect=="phase")
 		"nova","burnnova","frostnova","roots","purge","bloom","sacrifice":
-			if effect=="bloom": health=minf(MAX_HEALTH,health+1)
+			if effect=="bloom": health=minf(max_health(),health+1)
 			for dummy in near:
 				if dummy.spot.distance_to(g.player_pos)<=NOVA_RANGE:
 					strike(dummy,power*2 if effect=="sacrifice" else power,effect)
@@ -216,10 +258,11 @@ func _blink(dir:Vector2,power:int,through:bool):
 	var ground:float=g.walk_height(spot.x,spot.y)
 	g.player_pos=Vector3(spot.x,maxf(ground,g.player_pos.y) if not g.on_ground else ground,spot.y)
 
-func strike(dummy,power:int,effect:String):
+func strike(dummy,amount:int,effect:String):
 	if dummy.down>0: return
-	dummy.hit(roundi(power*(1.4 if boost>0 else 1.0)*(1.4 if dummy.mark>0 else 1.0)),effect)
-	if effect=="drain": health=minf(MAX_HEALTH,health+1)
+	dummy.potency=might()
+	dummy.hit(roundi(amount*might()*(1.4 if boost>0 else 1.0)*(1.4 if dummy.mark>0 else 1.0)),effect)
+	if effect=="drain": health=minf(max_health(),health+1)
 
 func tick(dt:float):
 	time+=dt
@@ -227,8 +270,15 @@ func tick(dt:float):
 	if scan<=0:
 		scan=.5
 		_gather(g.player_pos)
-	qi=minf(100,qi+11*dt)
-	health=minf(MAX_HEALTH,health+dt/20)
+	qi=minf(max_qi(),qi+max_qi()*.11*dt)
+	health=minf(max_health(),health+max_health()*.01*dt)
+	if meditating:
+		g.cultivation.gathered+=thickness*dt
+		unsaved+=dt
+		if unsaved>10:
+			unsaved=0
+			g.cultivation.store()
+		if seat.distance_to(g.player_pos)>.2: _rise()
 	guard=maxf(0,guard-dt)
 	mirror=maxf(0,mirror-dt)
 	rebirth=maxf(0,rebirth-dt)
@@ -332,10 +382,16 @@ func _draw_hud():
 	var wait:float=timers[book.ready]
 	Fx.text(self,"%s   ·   %s"%[row[0],"%.1f s"%wait if wait>0 else "%d qi"%row[3]],Vector2(300,594),600,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(66,582,180,9),Color("0b1a25cc"))
-	draw_rect(Rect2(66,582,1.8*qi,9),Color("5fd3e8"))
-	Fx.text(self,"Qi %d"%int(qi),Vector2(66,576),100,14,Fx.PALE)
-	for i in MAX_HEALTH:
-		draw_circle(Vector2(1132-i*18,586),6,Color("ff8368") if MAX_HEALTH-i<=int(health) else Color("3a2a30"))
+	draw_rect(Rect2(66,582,180*qi/max_qi(),9),Color("5fd3e8"))
+	Fx.text(self,"Qi %d / %d"%[int(qi),int(max_qi())],Vector2(66,576),160,14,Fx.PALE)
+	var path=g.cultivation
+	var goal:="" if path.realm==7 else ("ready to advance (C)" if path.ready_to_advance() else "Gathered %d / %d"%[floori(path.gathered),int(path.needed())])
+	Fx.text(self,path.Trial.stage_name(path.realm,path.stage).replace("   "," "),Vector2(66,534),300,15,Fx.GOLD)
+	Fx.text(self,goal,Vector2(66,554),300,14,Fx.PALE)
+	if meditating: Fx.text(self,"Meditating   ·   +%d qi per second"%int(thickness),Vector2(300,440),600,20,Fx.CYAN,HORIZONTAL_ALIGNMENT_CENTER)
+	var most:=int(max_health())
+	for i in most:
+		draw_circle(Vector2(1132-i*18,586),6,Color("ff8368") if most-i<=int(health) else Color("3a2a30"))
 	Fx.quick_bar(self,book,self,604)
 	var effects:=PackedStringArray()
 	var left:=[guard,mirror,rebirth,boost,slow,haste,decoy_time]

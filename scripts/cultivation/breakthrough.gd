@@ -1,6 +1,13 @@
 extends Control
 const Trial=preload("res://scripts/cultivation/trials.gd")
+const Save=preload("res://scripts/safe_save.gd")
 const SAVE_PATH="user://nine_provinces_cultivation.cfg"
+## One number per realm, Mortal to Ascension. Layers and stages in between get
+## a share, so every advance counts.
+const ENTER:=[0.,50.,500.,1500.,4000.,10000.,25000.,60000.]   # qi to have gathered
+const POWER:=[1.,1.3,1.7,2.3,3.,4.,5.5,8.]                    # spell damage, as beast health
+const POOL:=[100.,120.,150.,200.,260.,340.,440.,600.]         # qi for casting
+const SPIRIT:=[5,5,6,7,8,9,10,12]                             # spirit points
 const GOLD=Color("f4c278")
 const JADE=Color("76e9cd")
 const PAPER=Color("f4eed9")
@@ -24,6 +31,7 @@ func challenge(direct:=false):
 	if spellbook!=null: fight.book=spellbook.book
 	mode=Mode.CHALLENGE
 var mode:=Mode.READY
+var gathered:=0.0   # all the qi ever refined; breakthroughs do not use it up
 var realm:=0
 var stage:=0
 var trial:Trial
@@ -42,10 +50,31 @@ func _ready():
 	load_progress()
 
 func load_progress():
-	var cfg:=ConfigFile.new()
-	if cfg.load(save_path)!=OK: return
+	var cfg:=Save.read(save_path,"path","realm")
+	if cfg==null: return
 	realm=clampi(int(cfg.get_value("path","realm",0)),0,7)
 	stage=clampi(int(cfg.get_value("path","stage",0)),0,Trial.COUNTS[realm]-1)
+	# Saves from before qi was counted start with what their stage needed.
+	gathered=maxf(float(cfg.get_value("path","qi",0.0)),share(ENTER))
+
+func store():
+	var cfg:=ConfigFile.new()
+	cfg.set_value("path","realm",realm)
+	cfg.set_value("path","stage",stage)
+	cfg.set_value("path","qi",gathered)
+	saved=Save.write(cfg,save_path)
+
+## The value between this realm and the next, by stage.
+func share(table:Array,steps:=0) -> float:
+	if realm==7: return table[7]
+	return roundf(lerpf(table[realm],table[realm+1],float(stage+steps)/Trial.COUNTS[realm])*100)/100
+
+## Qi you must have gathered for the next stage or realm.
+func needed() -> float:
+	return ceilf(share(ENTER,1))
+
+func ready_to_advance() -> bool:
+	return realm<7 and gathered>=needed()
 
 func open():
 	previous_mouse=Input.mouse_mode
@@ -81,10 +110,7 @@ func advance():
 		realm+=1
 		stage=0
 	else: stage+=1
-	var cfg:=ConfigFile.new()
-	cfg.set_value("path","realm",realm)
-	cfg.set_value("path","stage",stage)
-	saved=cfg.save(save_path)==OK
+	store()
 	mode=Mode.VISION if major else Mode.WON
 	clock=0
 
@@ -126,7 +152,7 @@ func handle(event:InputEvent):
 	if event.pressed and code==KEY_ENTER:
 		match mode:
 			Mode.READY:
-				if realm<7 or practice>=0: mode=Mode.PLAY
+				if practice>=0 or ready_to_advance(): mode=Mode.PLAY
 			Mode.LOST:
 				if practice>=0 and fight!=null and fight.direct:
 					challenge(true)
@@ -239,8 +265,11 @@ func _draw():
 		if practice>=0:
 			text_at("← →   Trial      Enter   Begin      F   Fight      P   Progression"+("      V   Preview animation" if major else ""),650,20,GOLD)
 		else:
-			if encounter(): text_at("A spirit guards this breakthrough",589,18,RED)
-			text_at("Enter   Begin          P   Practice          Esc   Leave",650,22,GOLD)
+			var enough:=ready_to_advance()
+			text_at("Qi gathered   %d / %d"%[floori(gathered),int(needed())],563,20,JADE if enough else RED)
+			if not enough: text_at("Meditate (M) in the world or beat spirit beasts to gather more.",592,18)
+			elif encounter(): text_at("A spirit guards this breakthrough",592,18,RED)
+			text_at(("Enter   Begin          " if enough else "")+"P   Practice          Esc   Leave",650,22,GOLD)
 	else:
 		board()
 		text_at("%d / %d       ·       %d s       ·       %d chances" % [trial.score,trial.goal,ceili(trial.limit-trial.elapsed),trial.lives] if trial.kind!=Trial.Game.STILL else "%d / 7 seconds balanced      ·      %d s left"%[trial.score,ceili(trial.limit-trial.elapsed)],594,22,RED if trial.hit<0 else JADE)

@@ -20,7 +20,7 @@ func market():
 	return m
 
 func run():
-	for path in [PATH,PATH+".old",PATH+".new",REALM_PATH]: DirAccess.remove_absolute(path)
+	for path in [PATH,REALM_PATH]: preload("res://scripts/safe_save.gd").erase(path)
 	check(Money.text(0)=="no money" and Money.short(0)=="0c","Nothing")
 	check(Money.text(999)=="999 copper","Copper")
 	check(Money.text(2_300)=="2 silver  300 copper","Silver")
@@ -71,14 +71,26 @@ func run():
 	root.add_child(path)
 	for i in 3:
 		path.prepare()
+		path.gathered+=100.5
 		path.advance()
-	var reached:=[path.realm,path.stage]
+	var reached:=[path.realm,path.stage,path.gathered]
 	path.free()
 	path=preload("res://scripts/cultivation/breakthrough.gd").new()
 	path.save_path=REALM_PATH
 	root.add_child(path)
-	check(reached!=[0,0] and [path.realm,path.stage]==reached,"Realm after a restart")
+	check(reached[0]>0 and [path.realm,path.stage,path.gathered]==reached,"Realm after a restart")
 	path.free()
-	for old in [PATH,PATH+".old",REALM_PATH]: DirAccess.remove_absolute(old)
+	# A save from before qi was counted keeps its realm and may go on from there.
+	preload("res://scripts/safe_save.gd").erase(REALM_PATH)
+	cfg=ConfigFile.new()
+	cfg.set_value("path","realm",4)
+	cfg.set_value("path","stage",0)
+	cfg.save(REALM_PATH)
+	path=preload("res://scripts/cultivation/breakthrough.gd").new()
+	path.save_path=REALM_PATH
+	path.load_progress()
+	check(path.realm==4 and path.gathered==4000 and not path.ready_to_advance(),"Old save")
+	path.free()
+	for old in [PATH,REALM_PATH]: preload("res://scripts/safe_save.gd").erase(old)
 	print("Money and saving ","FAILED" if failed else "passed")
 	quit(1 if failed else 0)

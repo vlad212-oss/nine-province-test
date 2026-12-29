@@ -42,10 +42,10 @@ const LIST := {
 	"Body Tempering core":["core_body_tempering",5*Money.SILVER,"core","Dull, cloudy crystal"],
 	"Qi Condensation core":["core_qi_condensation",30*Money.SILVER,"core","Crystal with mist swirling inside"],
 	"Foundation core":["core_foundation",3*Money.GOLD,"core","Solid, evenly cut crystal"],
-	"Golden core":["core_golden",5*Money.LOW,"core","Round golden crystal"],
-	"Nascent Soul core":["core_nascent_soul",60*Money.LOW,"core","Crystal with a tiny figure inside"],
-	"Mahayana core":["core_mahayana",8*Money.MIDDLE,"core","Bright crystal with a ring of light"],
-	"Ascension core":["core_ascension",2*Money.HIGH,"core","Blazing white and gold crystal"],
+	"Golden core":["core_golden",60*Money.GOLD,"core","Round golden crystal"],
+	"Nascent Soul core":["core_nascent_soul",8*Money.LOW,"core","Crystal with a tiny figure inside"],
+	"Mahayana core":["core_mahayana",2*Money.MIDDLE,"core","Bright crystal with a ring of light"],
+	"Ascension core":["core_ascension",Money.HIGH,"core","Blazing white and gold crystal"],
 }
 const MATERIALS := ["Jade antler","Moon fox pelt","Reef shell plate","Jade python scales","Ironback hide","Mirage fox tail","Steppe wolf pelt","White tiger pelt","Ironhide tusk"]
 const CORES := ["","Body Tempering core","Qi Condensation core","Foundation core","Golden core","Nascent Soul core","Mahayana core","Ascension core"]

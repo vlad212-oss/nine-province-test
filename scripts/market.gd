@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const Items := preload("res://scripts/items.gd")
 const Money := Items.Money
+const Save := preload("res://scripts/safe_save.gd")
 const SAVE_PATH := "user://nine_provinces_bag.cfg"
 # Name, awning, two wares and the beast materials this shop takes. Prices and
 # pictures are in items.gd.
@@ -30,28 +31,22 @@ var prompt:=Label.new()
 var panel:=preload("res://scripts/shop_view.gd").new()
 var signs:Array=[]
 
-## Money and bag, from an earlier session. A damaged file falls back to the
-## copy from the save before it.
+## Money and bag, from an earlier session.
 func restore():
-	for path in [save_path,save_path+".old"]:
-		var cfg:=ConfigFile.new()
-		if cfg.load(path)!=OK or not cfg.has_section_key("purse","copper"): continue
-		copper=maxi(0,int(cfg.get_value("purse","copper")))
-		bag.clear()
-		if cfg.has_section("bag"):
-			for item in cfg.get_section_keys("bag"):
-				var amount:=int(cfg.get_value("bag",item))
-				if Items.LIST.has(item) and amount>0: bag[item]=amount
-		return
+	var cfg:=Save.read(save_path,"purse","copper")
+	if cfg==null: return
+	copper=maxi(0,int(cfg.get_value("purse","copper")))
+	bag.clear()
+	if not cfg.has_section("bag"): return
+	for item in cfg.get_section_keys("bag"):
+		var amount:=int(cfg.get_value("bag",item))
+		if Items.LIST.has(item) and amount>0: bag[item]=amount
 
 func store():
 	var cfg:=ConfigFile.new()
 	cfg.set_value("purse","copper",copper)
 	for item in bag: cfg.set_value("bag",item,bag[item])
-	saved=cfg.save(save_path+".new")==OK
-	if not saved: return
-	if FileAccess.file_exists(save_path): DirAccess.rename_absolute(save_path,save_path+".old")
-	saved=DirAccess.rename_absolute(save_path+".new",save_path)==OK
+	saved=Save.write(cfg,save_path)
 
 func _ready():
 	layer=5

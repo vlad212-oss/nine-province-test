@@ -2,19 +2,19 @@ extends RefCounted
 ## All money is one whole number of copper. This file only splits it into the
 ## coins and spirit stones of the lore. Largest first: [name, short name, worth].
 const UNITS := [
-	["peak stone","peak",1_000_000_000_000],
-	["high stone","high",10_000_000_000],
-	["middle stone","mid",100_000_000],
-	["low stone","low",1_000_000],
+	["peak stone","peak",10_000_000_000_000],
+	["high stone","high",100_000_000_000],
+	["middle stone","mid",1_000_000_000],
+	["low stone","low",10_000_000],
 	["gold","g",100_000],
 	["silver","s",1_000],
 	["copper","c",1],
 ]
 const SILVER := 1_000
 const GOLD := 100_000
-const LOW := 1_000_000
-const MIDDLE := 100_000_000
-const HIGH := 10_000_000_000
+const LOW := 10_000_000
+const MIDDLE := 1_000_000_000
+const HIGH := 100_000_000_000
 
 ## The largest units that are not zero, as [unit, amount].
 static func split(copper:int,most:int) -> Array:

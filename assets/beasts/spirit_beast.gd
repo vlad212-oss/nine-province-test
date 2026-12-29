@@ -156,7 +156,7 @@ func roam(g,dt:float):
 		if distance<2 and cooldown<=0:
 			cooldown=1.8
 			if g.magic.decoy_time<=0 and g.magic.guard<=0 and absf(spot.y-focus.y)<1.5:
-				if g.magic.mirror>0: hit(26,"reflect")
+				if g.magic.mirror>0: hit(roundi(26*g.magic.might()),"reflect")
 				elif g.magic.health<=1 and g.magic.rebirth>0:
 					g.magic.health=3
 					g.magic.rebirth=0

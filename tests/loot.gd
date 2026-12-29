@@ -33,7 +33,9 @@ func run():
 	g=load("res://main.tscn").instantiate()
 	g.spellbook.book.file="user://loot_test_only.cfg"
 	g.market.save_path="user://loot_test_bag.cfg"
-	for end in ["",".old"]: DirAccess.remove_absolute(g.market.save_path+end)
+	preload("res://scripts/safe_save.gd").erase(g.market.save_path)
+	g.cultivation.save_path="user://loot_test_path.cfg"
+	preload("res://scripts/safe_save.gd").erase(g.cultivation.save_path)
 	root.add_child(g)
 	await process_frame
 	for trade in g.market.TRADES: check(Items.LIST.has(trade[2]) and Items.LIST.has(trade[3]),"Unknown ware in "+trade[0])
