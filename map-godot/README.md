@@ -16,7 +16,7 @@ Town data lives in scripts/towns.gd.
   positions adapted from the province map layout.
 - Generated heightmap terrain (256×192 playable cells plus 46 outer cells on each side) with province biome
   vertex colours, relief x1.2 feel, inland Celestial Peak at ~950 m,
-  Nanling massif with a softer west flank, carved rivers, eastern sea.
+  Nanling massif with a softer west flank, rivers running downhill, eastern sea.
 - Snowy border ranges enclose the Eastern Sea. The corners feature sandstone terraces, glacial ridges, karst hills and coastal stacks with scattered groves.
 - Connected roads follow terrain triangles. Raised stone bridges carry
   the walking surface over river crossings.
@@ -43,7 +43,7 @@ Player mode (Tab or V to switch; first spawn south of Greenstream):
 ## Scope and checks
 
 This is an exploration scene. Buildings have no interiors or solid collision.
-Rivers cut valleys and always run downhill. The map has no fluid simulation.
+Rivers follow the terrain visually. The map has no fluid simulation.
 
 Run `godot --headless --import` then `godot --headless --script tests/world.gd`
 from this directory to check the generated world.
