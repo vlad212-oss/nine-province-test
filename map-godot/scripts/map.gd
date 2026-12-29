@@ -801,6 +801,82 @@ func _multimesh(mesh: Mesh, material: Material, transforms: Array, colours: Arra
 	mmi.visibility_range_begin = start
 	world.add_child(mmi)
 
+# ------------------------------------------------------------ collision ---
+
+const PLAYER_RADIUS := 0.4
+const SOLID_CELL := 16.0
+var solids := {}   # Vector2i cell -> Array of [centre, x axis, half size]
+
+## Registers a mesh-space box as a solid footprint on the ground plane.
+func _solid(tr:Transform3D, box:AABB):
+	var centre := tr*box.get_center()
+	var x := Vector2(tr.basis.x.x,tr.basis.x.z)
+	var z := Vector2(tr.basis.z.x,tr.basis.z.z)
+	_block(Vector2(centre.x,centre.z),x.normalized(),Vector2(box.size.x*x.length(),box.size.z*z.length())*.5)
+
+func _block(centre:Vector2, axis:Vector2, half:Vector2):
+	var entry := [centre,axis,half]
+	var reach := Vector2.ONE*(half.length()+PLAYER_RADIUS)
+	var low := ((centre-reach)/SOLID_CELL).floor()
+	var high := ((centre+reach)/SOLID_CELL).floor()
+	for x in range(int(low.x),int(high.x)+1):
+		for z in range(int(low.y),int(high.y)+1):
+			var cell := Vector2i(x,z)
+			if not solids.has(cell): solids[cell]=[]
+			solids[cell].append(entry)
+
+func _solids_near(p:Vector2) -> Array:
+	return solids.get(Vector2i((p/SOLID_CELL).floor()),[])
+
+## How far a circle reaches into the deepest solid. Zero means free ground.
+func overlap(p:Vector2) -> float:
+	var deepest := 0.0
+	for s in _solids_near(p):
+		var local := _to_solid(p,s)
+		var closest := local.clamp(-s[2],s[2])
+		if closest==local:
+			var inside:Vector2 = s[2]-local.abs()
+			deepest=maxf(deepest,PLAYER_RADIUS+minf(inside.x,inside.y))
+		else:
+			deepest=maxf(deepest,PLAYER_RADIUS-local.distance_to(closest))
+	return deepest
+
+func _to_solid(p:Vector2, s:Array) -> Vector2:
+	var d:Vector2 = p-s[0]
+	return Vector2(d.dot(s[1]),d.dot((s[1] as Vector2).orthogonal()))
+
+## Moves a circle out of every solid. Repeats, since one push can cause another.
+func push_out(p:Vector2) -> Vector2:
+	for attempt in 6:
+		var start := p
+		for s in _solids_near(p):
+			var local := _to_solid(p,s)
+			var half:Vector2 = s[2]
+			var closest := local.clamp(-half,half)
+			var gap := local.distance_to(closest)
+			if gap>=PLAYER_RADIUS: continue
+			if gap>.0001:
+				local=closest+(local-closest)/gap*PLAYER_RADIUS
+			elif half.x-absf(local.x)<half.y-absf(local.y):
+				local.x=(half.x+PLAYER_RADIUS)*(1.0 if local.x>=0 else -1.0)
+			else:
+				local.y=(half.y+PLAYER_RADIUS)*(1.0 if local.y>=0 else -1.0)
+			var axis:Vector2 = s[1]
+			p=s[0]+axis*local.x+axis.orthogonal()*local.y
+		if p.distance_to(start)<.001: break
+	return p
+
+## Walks from one point to another in short steps, sliding along solids.
+func slide(from:Vector2, to:Vector2) -> Vector2:
+	var p := from
+	var steps := maxi(1,ceili(from.distance_to(to)/(PLAYER_RADIUS*.5)))
+	for i in steps:
+		var next := push_out(p+(to-from)/steps)
+		# Wedged between two solids: stay put instead of clipping in.
+		if overlap(next)>maxf(.01,overlap(p)): break
+		p=next
+	return p
+
 const Regions = preload("res://assets/biomes/regions.gd")
 const Architecture = preload("res://scripts/architecture.gd")
 var batches := {}
@@ -822,9 +898,13 @@ func _flush():
 			var mat := _mat(Color.WHITE)
 			mat.albedo_texture = preload("res://assets/walls/dark_wood.png") if kind in ["rail","deck"] else preload("res://assets/ground/stone.png")
 			_multimesh(BoxMesh.new(),mat,batches[key],[])
+			if kind=="rail":
+				for tr in batches[key]: _solid(tr,AABB(Vector3.ONE*-.5,Vector3.ONE))
 		else:
 			var mesh := factory.build(kind,int(parts[1]),int(parts[2]))
 			model_cache[key]=mesh
+			for box in factory.bounds:
+				for tr in batches[key]: _solid(tr,box)
 			if kind not in ["shop","house","inn","rampart","tower","lamp","stall"]:
 				_multimesh(mesh,null,batches[key],[])
 				continue
@@ -1052,6 +1132,7 @@ func _build_trees():
 		var tex := Regions.path(region,"tree_a" if rng.randf()<.62 else "tree_b")
 		if not groups.has(tex): groups[tex]=[]
 		groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*height),Vector3(x,y+height*.48,z)))
+		_block(Vector2(x,z),Vector2.RIGHT,Vector2.ONE*.3)
 		tree_count+=1
 		if attempt<11000: grove_count+=1
 	# Vernacular planting at street scale, including the player's first approach.
@@ -1069,7 +1150,9 @@ func _build_trees():
 			if not groups.has(tex): groups[tex]=[]
 			var h := rng.randf_range(5.2,8.0) if tall else rng.randf_range(.55,1.0)
 			groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*h),Vector3(p.x,height_at(p.x,p.y)+h*.48,p.y)))
-			if tall: tree_count+=1
+			if tall:
+				tree_count+=1
+				_block(p,Vector2.RIGHT,Vector2.ONE*.3)
 	# Parallel orchard rows leave the central courtyard and water clear.
 	for station in WAYSTATIONS:
 		var c:Vector2=station[0]
@@ -1082,6 +1165,7 @@ func _build_trees():
 				var size:=rng.randf_range(5.5,8.5)
 				var spot:=Vector3(p.x,height_at(p.x,p.y)+size*.48,p.y)
 				groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*size),spot))
+				_block(p,Vector2.RIGHT,Vector2.ONE*.3)
 				tree_count+=1
 	for tex in groups:
 		var mesh := QuadMesh.new()
@@ -1230,6 +1314,10 @@ func _toggle_mode() -> void:
 		elif first_entry:
 			yaw=entry_yaw
 		first_entry=false
+		# The free camera may be hovering over a roof.
+		var landing := push_out(Vector2(player_pos.x,player_pos.z))
+		player_pos.x=landing.x
+		player_pos.z=landing.y
 		player_pos.y = walk_height(player_pos.x,player_pos.z)
 		pitch = -0.08
 		player_vel_y = 0.0
@@ -1313,7 +1401,11 @@ func _step_player(delta: float) -> void:
 		move -= right
 	var speed := 30.0 if qi_run else 9.0 if _key(KEY_SHIFT) else 5.0
 	if move.length() > 0.0:
-		player_pos += move.normalized() * speed * delta
+		var from := Vector2(player_pos.x,player_pos.z)
+		var stride := move.normalized()*speed*minf(delta,.1)
+		var spot := slide(from,from+Vector2(stride.x,stride.z))
+		player_pos.x=spot.x
+		player_pos.z=spot.y
 	player_pos.x = clampf(player_pos.x, -WORLD_W * 0.5, WORLD_W * 0.5)
 	player_pos.z = clampf(player_pos.z, -WORLD_H * 0.5, WORLD_H * 0.5)
 	var ground := walk_height(player_pos.x, player_pos.z)
