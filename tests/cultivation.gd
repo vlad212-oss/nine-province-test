@@ -44,13 +44,15 @@ func duel():
 			if enemy.pos.distance_to(f.player)<target.pos.distance_to(f.player): target=enemy
 			if enemy.charge>0 and enemy.charge<.16: danger=true
 		var offset:Vector2=target.pos-f.player
-		press(KEY_W,offset.y< -23)
-		press(KEY_S,offset.y>23)
-		press(KEY_A,offset.x< -24)
-		press(KEY_D,offset.x>24)
-		if offset.length()<98: press(KEY_SPACE)
-		if f.qi==4 and offset.length()<199: press(KEY_Q)
-		if danger and f.recovery<=0: press(KEY_SHIFT)
+		f.aim(Vector2(-wrapf(atan2(-offset.x,-offset.y)-f.yaw,-PI,PI)/.0026,(f.pitch-atan2(1.13-1.58-f.height,offset.length()/24))/.0026))
+		press(KEY_D,true)
+		press(KEY_SHIFT,true)
+		if danger: press(KEY_SPACE)
+		for sk in [3,2,1]:
+			if f.qi>=f.COST[sk] and f.timers[sk]<=0:
+				press(KEY_1+sk-1)
+				press(KEY_F)
+				break
 		ui._process(1.0/60)
 
 func run():

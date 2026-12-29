@@ -33,6 +33,7 @@ var previous_mouse:int
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hide()
 	load_progress()
@@ -85,9 +86,17 @@ func advance():
 	clock=0
 
 func handle(event:InputEvent):
+	if mode==Mode.FIGHT:
+		if event is InputEventMouseMotion:
+			fight.aim(event.relative)
+			return
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			fight.cast()
+			return
 	if not event is InputEventKey or event.echo: return
 	var code:int=event.physical_keycode
 	if code==KEY_ESCAPE and event.pressed:
+		if mode==Mode.FIGHT: fight.leave()
 		hide()
 		Input.mouse_mode=previous_mouse
 		return
@@ -95,7 +104,9 @@ func handle(event:InputEvent):
 		fight.key(code,event.pressed)
 		return
 	if mode==Mode.CHALLENGE:
-		if event.pressed and code==KEY_ENTER: mode=Mode.FIGHT
+		if event.pressed and code==KEY_ENTER:
+			fight.enter(self)
+			mode=Mode.FIGHT
 		return
 	if event.pressed and mode in [Mode.READY,Mode.WON,Mode.LOST]:
 		if code==KEY_P:
@@ -141,6 +152,7 @@ func _process(delta:float):
 		elif trial.finished(): mode=Mode.LOST
 	elif mode==Mode.FIGHT:
 		fight.tick(minf(delta,.05))
+		if fight.health<=0 or fight.foes.is_empty(): fight.leave()
 		if fight.health<=0: mode=Mode.LOST
 		elif fight.foes.is_empty(): advance()
 	elif mode==Mode.VISION and clock>=4.5: mode=Mode.WON
@@ -184,10 +196,10 @@ func _draw():
 	if mode==Mode.CHALLENGE:
 		text_at("The spiritual plane opens",186,36,GOLD)
 		text_at(SpiritPlane.NAMES[fight.tier] if major else "Restless shades",263,34,RED)
-		text_at("WASD   Move      Space   Slash nearest spirit      Shift   Dodge",352,22)
-		text_at("Evade red strikes and golden volleys. Four hits charge Q.",402,21)
-		text_at("Q interrupts nearby enemies and clears incoming bolts.",440,21)
-		text_at("Enter   Fight          Esc   Retreat",609,24,JADE)
+		text_at("WASD   Move      Mouse   Aim      Shift   Sprint      Space   Jump",352,22)
+		text_at("1   Palm Strike          2   Qi Palm Wave          3   Heavenly Palm",402,21)
+		text_at("Left click or F to cast. Sidestep charges and jump over shockwaves.",440,21)
+		text_at("Enter   Cross the veil          Esc   Retreat",609,24,JADE)
 		return
 	if mode==Mode.FIGHT:
 		fight.paint(self)

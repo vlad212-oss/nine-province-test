@@ -16,7 +16,7 @@ Press **P** at the ready screen for practice. Use the left and right arrows to b
 
 A major success enters the first stage of a realm. The next eight advances in each nine-layer realm use that realm's stage game. Foundation, Nascent Soul and Mahayana progress through Early, Middle, Late and Perfect. Golden Core uses Cracked, Whole and Radiant as sequential stages for this prototype. The complete path has 27 minor advances and seven major crossings.
 
-Progress saves locally to `user://nine_provinces_cultivation.cfg` after a successful progression trial. Practice has no save effects. This prototype tracks cultivation separately from combat, travel, inventory and player stats.
+Progress saves locally to `user://nine_provinces_cultivation.cfg` after a successful progression trial. Practice has no save effects. Cultivation progress does not change overworld attributes or inventory.
 
 Run `godot --headless --script tests/cultivation.gd` after importing the project to test progression using a separate test save.
 
@@ -24,10 +24,18 @@ Run `godot --headless --script tests/cultivation.gd` after importing the project
 
 Seven major trials and ten minor trials lead to combat. A minor encounter occurs when entering a layer or stage numbered 3, 6 or 9. A guardian must fall before the breakthrough is saved. Losing returns you to the start of that attempt. Previously saved stages are safe.
 
-- **Enter** starts the fight after the challenge screen.
-- **WASD** moves. Tap **Space** to slash toward the nearest enemy within reach.
-- **Shift** dodges in your movement direction with brief invulnerability. The dodge recovers in 1.15 seconds.
-- **Q** spends four hits of accumulated qi to interrupt and damage nearby spirits and clear projectiles.
-- **Esc** retreats. In practice, select a trial and press **F** to jump straight to its fight.
+Press **Enter** to cross into a separate first-person arena. The map stays paused until you leave cultivation. The floating court renders at 400×240 with a full-resolution qi layer. To try it directly, press **C**, **P**, **F**, then **Enter**.
 
-A red strip warns of a blade rush. Leave the red circle before a guard slams the ground. Gold lines predict a seer's projectile fan. Later guardians switch attacks and summon allies. You have five spirit points per encounter.
+- Move with **WASD**, aim with the mouse, sprint with **Shift**, and jump with **Space**. **Caps Lock** or double-tapping **Shift** toggles qi-run.
+- Choose a palm technique with **1–3**. Left-click or press **F** to fire toward the crosshair.
+- **Esc** retreats to the original map position. After victory or defeat, **Esc** returns from the results screen.
+
+| Key | Technique | Qi | Damage | Cooldown |
+|---|---|---:|---:|---:|
+| 1 | Palm Strike | 8 | 18 | 0.45 s |
+| 2 | Qi Palm Wave | 22 | 34 | 1.1 s |
+| 3 | Heavenly Palm | 55 | 80 | 2.6 s |
+
+Each encounter starts with 100 qi and five spirit points. Qi regenerates at 11 per second. Sidestep the red blade path, jump above a guard's shockwave and dodge the seer's volley along the gold lines. Later guardians switch attacks and bring allies. These palm techniques are available inside the spiritual plane.
+
+Run `godot --headless --script tests/spirit_travel.gd` to check the round trip from the map.
