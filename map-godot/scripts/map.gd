@@ -12,6 +12,7 @@ extends Node
 ## vertex-colour terrain and the dusk grade. 60 FPS cap, F2 FPS counter.
 
 const Towns := preload("res://scripts/towns.gd")
+const Places := preload("res://scripts/places.gd")
 
 const WORLD_W := 24900.0
 const WORLD_H := 18000.0
@@ -105,6 +106,7 @@ func _ready() -> void:
 	world.add_child(population)
 	_build_trees()
 	_build_labels()
+	_build_places()
 	_build_hud()
 	add_child(market)
 	var overlay:=CanvasLayer.new()
@@ -1214,6 +1216,50 @@ func _build_labels() -> void:
 		label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		world.add_child(label)
 
+var place_sites := []   # [name, kind, province, position, note]
+
+## Names the forests, lakes, passes and other natural places.
+func _build_places() -> void:
+	for place in Places.PLACES:
+		var p := Vector2(place[3],place[4])
+		if place.size()>6:
+			var line:PackedVector2Array = channels[place[6]]
+			var nearest := line[0]
+			for point in line:
+				if point.distance_to(p)<nearest.distance_to(p): nearest=point
+			p=nearest
+		else:
+			# Town positions differ from the web map, so step clear of them.
+			for t in Towns.TOWNS:
+				var centre := Vector2(t[4],t[5])
+				var reach := float(TIER_FOOTPRINT[t[2]])*.5+90
+				if p.distance_to(centre)<reach:
+					p=centre+centre.direction_to(p)*reach
+		var site := Vector3(p.x,maxf(height_at(p.x,p.y),1.5),p.y)
+		place_sites.append([place[0],place[2],place[1],site,place[5]])
+		var label := Label3D.new()
+		label.text=place[0]
+		label.fixed_size=true
+		label.pixel_size=.0008
+		label.font_size=42
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.modulate=Color("#bde6d9")
+		label.outline_size=9
+		label.outline_modulate=Color(.05,.09,.09,.9)
+		label.position=site+Vector3.UP*45
+		label.visibility_range_begin=130
+		label.visibility_range_end=3700
+		world.add_child(label)
+
+## The natural place the player is standing in, or an empty string.
+func _place_here(pos:Vector3) -> String:
+	for t in Towns.TOWNS:
+		if Vector2(pos.x-t[4],pos.z-t[5]).length()<TIER_FOOTPRINT[t[2]]*.5+10: return ""
+	for place in place_sites:
+		if Vector2(pos.x,pos.z).distance_to(Vector2(place[3].x,place[3].z))<260:
+			return "%s (%s, %s) — %s" % [place[0],place[1],place[2],place[4]]
+	return ""
+
 # ------------------------------------------------------------------ HUD ---
 
 func _build_hud() -> void:
@@ -1350,9 +1396,10 @@ func _process(delta: float) -> void:
 		var pos := player_pos if player_mode else cam_pos
 		market.refresh(pos,player_mode)
 		var alt := pos.y - height_at(pos.x, pos.z)
+		var here := _place_here(pos) if alt<150 else ""
 		hud_label.text = "Nine Provinces Map · %s · alt %d m%s\n%s" % [
 			"PLAYER" if player_mode else "FREE CAM", int(alt),
-			" · QI-RUN" if player_mode and qi_run else "", _nearest_town(pos)]
+			" · QI-RUN" if player_mode and qi_run else "", here if here!="" else _nearest_town(pos)]
 	light_timer += delta
 	if light_timer >= 0.4:
 		light_timer = 0.0

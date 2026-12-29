@@ -85,6 +85,15 @@ func run():
 	print("player ",g.player_pos," nearest ",g._nearest_town(g.player_pos))
 	if reached.size()!=180 or total!=12960 or g.bridge_sites.is_empty() or g.tree_count==0 or g.lantern_points.is_empty():
 		failed=true
+	if g.place_sites.size()!=54: failed=true
+	for place in g.place_sites:
+		var p:=Vector2(place[3].x,place[3].z)
+		if absf(p.x)>g.WORLD_W*.5 or absf(p.y)>g.WORLD_H*.5: failed=true
+		if place[1]=="river": continue
+		for t in g.Towns.TOWNS:
+			if p.distance_to(Vector2(t[4],t[5]))<g.TIER_FOOTPRINT[t[2]]*.5+20:
+				print(place[0]," is inside ",t[0])
+				failed=true
 	if g.channels.size()!=13: failed=true
 	for i in g.channels.size():
 		var length:=0.0

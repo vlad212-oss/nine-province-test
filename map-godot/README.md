@@ -23,6 +23,8 @@ Town data lives in scripts/towns.gd.
 - 12,960 houses and inns, tiered walls, open gates, market stalls,
   capital pavilions and big-city pagodas. Nearby buildings use detailed
   meshes and distant districts use simplified silhouettes.
+- 54 named natural places from the web map (scripts/places.gd). They are
+  names and notes only: most have no landmark model or water of their own.
 - Regional tree and grass sprites, dusk panorama and pooled lantern lights.
 - Full-resolution labels and HUD. The playground keeps its 400×240 viewport.
 
