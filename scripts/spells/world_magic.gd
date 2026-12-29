@@ -82,6 +82,9 @@ func wildlife(dt:float):
 	for beast in awake:
 		beast.tick(dt)
 		beast.roam(g,dt*(.45 if slow>0 else 1.0))
+		if beast.beaten:
+			beast.beaten=false
+			g.loot.spill(g,beast)
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

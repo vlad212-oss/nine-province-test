@@ -39,6 +39,8 @@ var anger:=0.0
 var cooldown:=0.0
 var max_hp:float
 var title:Label3D
+var beaten:=false       # just fell; the world spills its loot once
+var core_ready:=0.0
 
 func _init(kind:int,at:Vector3,seed_value:int,level:=-1):
 	species=kind
@@ -83,6 +85,7 @@ func hit(amount:int,effect:String):
 func fall():
 	super.fall()
 	down=35
+	beaten=true
 	anger=0
 
 func pose():
