@@ -64,6 +64,26 @@ func run():
 		check(b.bound>0 and b.hp<b.max_hp,"Beast hit failed")
 		g.magic.strike(b,999,"bolt")
 		check(b.down>0,"Beast did not fall")
+	# An untouched beast keeps full health, and its bites are shown.
+	var bitten:=false
+	for b in g.magic.beasts:
+		b.hp=b.max_hp
+		b.down=0
+		b.bound=0
+		b.idle=0
+		for i in 80: b.tick(.1)
+		check(b.hp==b.max_hp,"Untouched beast looks wounded")
+		if bitten or b.species!=6: continue
+		bitten=true
+		g.camera.position=b.spot+Vector3.UP*5
+		g.magic.wild_scan=0
+		g.magic.wildlife(.05)
+		g.player_pos=b.spot+Vector3(1,0,0)
+		g.magic.health=5
+		b.anger=9
+		b.cooldown=0
+		b.roam(g,.02)
+		check(g.magic.health==4 and g.magic.hurt_flash>0,"Bite is not shown")
 	print("Wildlife ",g.magic.beasts.size()," species ",kinds.size())
 	check(kinds.size()==9,"Missing species")
 	quit(1 if failed else 0)

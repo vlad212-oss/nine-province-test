@@ -30,6 +30,7 @@ var pulse:=0.0
 var pulse_colour:=Fx.CYAN
 var feedback:=""
 var feedback_time:=0.0
+var hurt_flash:=0.0
 
 const Beast=preload("res://assets/beasts/spirit_beast.gd")
 var beasts:Array=[]
@@ -149,6 +150,11 @@ func handle(event:InputEvent) -> bool:
 			return true
 	return false
 
+## A beast landed a hit: red frame and a message, so it is never silent.
+func hurt_by(attacker:String):
+	hurt_flash=.35
+	say(attacker+" hits you",.9)
+
 func say(message:String,seconds:=.7):
 	feedback=message
 	feedback_time=seconds
@@ -240,6 +246,7 @@ func tick(dt:float):
 	decoy_time=maxf(0,decoy_time-dt)
 	pulse=maxf(0,pulse-dt)
 	feedback_time=maxf(0,feedback_time-dt)
+	hurt_flash=maxf(0,hurt_flash-dt)
 	for i in range(1,timers.size()): timers[i]=maxf(0,timers[i]-dt)
 	for dummy in near:
 		if not dummy is Beast: dummy.tick(dt)
@@ -312,6 +319,7 @@ func _draw():
 	if pulse>0: draw_arc(Vector2(600,360),20+(.36-pulse)*620,0,TAU,96,Color(pulse_colour,pulse*2),4,true)
 	draw_arc(Vector2(600,360),7,0,TAU,24,Color(Fx.PALE,.8),1.5,true)
 	draw_circle(Vector2(600,360),1.6,Fx.CYAN)
+	if hurt_flash>0: draw_rect(Rect2(5,5,1190,710),Color("ff684f",hurt_flash*2.2),false,10)
 	if feedback_time>0: Fx.text(self,feedback,Vector2(300,412),600,18,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	_draw_hud()
 
