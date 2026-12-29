@@ -9,7 +9,7 @@ const JADE=Color("72e4c2")
 var book:=Book.new()
 var school:=0
 var id:=1
-var previous_mouse:int
+var previous_mouse:Input.MouseMode
 var note:=""
 
 func _ready():

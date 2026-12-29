@@ -14,7 +14,7 @@ var ids:Array=[]
 var at:=0
 var top:=0
 var note:=""
-var previous_mouse:int
+var previous_mouse:Input.MouseMode
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

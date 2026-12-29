@@ -192,6 +192,14 @@ func run():
 		if climb>12:
 			print("River ",i," climbs ",climb," m")
 			failed=true
+	# Roads must not eat the mountains again.
+	for summit in [["Celestial Peak",Vector2(1450,2250),780],["Hundred Thousand Peaks",Vector2(-3513,5876),830],["Mount Song",Vector2(900,-2150),380]]:
+		var top:=0.0
+		for x in range(-1400,1401,50):
+			for z in range(-1400,1401,50): top=maxf(top,g.height_at(summit[1].x+x,summit[1].y+z))
+		if top<summit[2]:
+			print(summit[0]," is only ",top," m high")
+			failed=true
 	for lake in g.LAKES:
 		var c:Vector2=lake[0]
 		var margin:=INF

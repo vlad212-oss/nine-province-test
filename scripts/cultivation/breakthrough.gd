@@ -54,7 +54,7 @@ var major:=false
 var save_path:=SAVE_PATH
 var saved:=true
 var practice:=-1
-var previous_mouse:int
+var previous_mouse:Input.MouseMode
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -389,13 +389,13 @@ func vision(t:float,destination:int):
 	var aura:=JADE if destination%2==0 else GOLD
 	for i in 3:
 		circle(p,75+160*fmod(t+i/3.0,1.0),Color(aura,.3*(1-fmod(t+i/3.0,1.0))))
-	var lift:float=225*rise if destination==7 else 0
+	var lift:float=225*rise if destination==7 else 0.0
 	if destination==7:
 		for side in [-1,1]:
 			var x:float=600+side*(22+145*rise)
 			draw_rect(Rect2(x-12,203,24,343),GOLD)
 			draw_rect(Rect2(x-17,207,34,335),Color(GOLD,.3))
-	draw_texture_rect(FIGURE,Rect2(562,p.y-104-lift,76,200),false,Color(1,1,1,1-rise if destination==7 else 1))
+	draw_texture_rect(FIGURE,Rect2(562,p.y-104-lift,76,200),false,Color(1,1,1,1-rise if destination==7 else 1.0))
 	match destination:
 		1: # Nine waves of tempering move from the feet to the crown.
 			for i in 9:

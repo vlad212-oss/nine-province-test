@@ -1,10 +1,11 @@
+@tool
 extends "res://assets/settlements/piece.gd"
 ## Map-only mesh factory. No physics nodes are created for distant instances.
 const PLASTER = preload("res://assets/walls/plaster_wall.png")
 const RED_TILE = preload("res://assets/roofs/red_roof_surface.png")
 
 func build(kind:String, region:int, rank:int) -> ArrayMesh:
-	biome = 0 if kind=="shop" else region
+	biome = (0 if kind=="shop" else region) as Regions.Region
 	tier = rank
 	turn = 0.0
 	bounds = []

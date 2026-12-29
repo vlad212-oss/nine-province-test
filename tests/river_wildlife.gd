@@ -26,6 +26,27 @@ func run():
 		var dy:float=p.y-g.height_at(p.x,p.z)
 		check(is_finite(dy) and dy>.018 and dy<.04,"Water is detached from bed")
 		check(widths[i].x>10 and widths[i].x<26,"Invalid width")
+	# Water runs faster where it falls, and never slower than on level ground.
+	var fastest:=0.0
+	var steep:=[]
+	var level:=[]
+	for i in g.channels.size():
+		var line:PackedVector2Array=g.channels[i]
+		var flow:=1.0 if g.water_levels[i][0]>=g.water_levels[i][-1] else -1.0
+		var speeds:PackedFloat32Array=g._water_speeds(line,flow)
+		for j in range(2,line.size()-2):
+			var a:=line[j-2]
+			var b:=line[j+2]
+			var drop:float=(g.height_at(a.x,a.y)-g.height_at(b.x,b.y))*flow/a.distance_to(b)
+			check(speeds[j]>=.99 and speeds[j]<=g.RAPIDS_SPEED+.01,"River speed")
+			if drop>.05: steep.append(speeds[j])
+			elif drop<.005: level.append(speeds[j])
+			fastest=maxf(fastest,speeds[j])
+	var mean:=func(list:Array): return list.reduce(func(sum,v): return sum+v,0.0)/list.size()
+	print("River speed on level ground ",mean.call(level),", steep ",mean.call(steep))
+	check(mean.call(level)<1.1 and mean.call(steep)>2.5,"Speed does not follow the slope")
+	check(fastest>4,"No rapids")
+	for w in widths: check(w.y>=.99,"Water without a speed")
 	g._toggle_mode()
 	g._update_camera(0)
 	check(absf(g.camera.position.y-g.player_pos.y-1.48)<.001,"Eye height")
