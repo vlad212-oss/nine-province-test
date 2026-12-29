@@ -1,9 +1,9 @@
-# Nine Provinces Playground v0.2.3
+# Nine Provinces Playground v0.2.13
 
 A Daggerfall-style playground for the wuxia game: the village of
 Greenstream, three townsfolk to practise on (Town Folk, Guard, Student),
 and basic qi skills. This Godot build now matches the browser space
-v0.2.3 look, using the Nine Provinces asset pack (all pack PNGs
+v0.2.13 look, using the Nine Provinces asset pack (all pack PNGs
 are included under `assets/` for tinkering, plus the `NP_Patch/` test
 scenes from the wall/crate update).
 
@@ -12,7 +12,26 @@ The mortal world renders chunky at 400×240 — 1.5× Daggerfall's original
 smooth on a full-resolution overlay: the harder the skill, the further
 outside the chunkiness it goes.
 
-## What's in v0.2.3 (vs the old Godot v0.1)
+## What's in v0.2.13 (matching browser space v0.2.13)
+
+- Dusk grade: much darker overall, close to Daggerfall darkness but a
+  bit brighter; emissive lattice windows, glowing lanterns and qi pop
+  against it.
+- Lanterns glow: warm halo + ground light pool on every lantern, real
+  flickering OmniLights on alternating road pairs, teahouse and gate.
+- Sky: banded dusk gradient with fixed-direction sun and faint stars,
+  world-anchored. The panorama image is gone from the skybox.
+- 60 FPS cap with an FPS counter (F2 toggles it).
+- Collision push-out on trees, bamboo, barrels, crates, sacks, tables,
+  drying rack, banner/training posts, lanterns and the characters —
+  you can't walk inside stuff.
+- Door steps are one low grounded step, door width, flush with the
+  plinth; road runs straight through the gate to the horizon with
+  stone kerbs, field patches and distant tree lines.
+- Qi projectiles, trails, particles, health bars and damage text are
+  occluded by buildings instead of shining through them.
+
+## Earlier (v0.2.3, vs the old Godot v0.1)
 
 - Title screen: the 400×240 village preview behind the help text;
   press any key or click to enter.
@@ -29,8 +48,7 @@ outside the chunkiness it goes.
 - 3D village gate you can walk through, with gate banner and
   GREENSTREAM sign (colliders on the posts only).
 - Nature billboards: cherry blossom, pine and broadleaf trees, bamboo
-  clusters, bushes, rock formations, distant mountain cones and a
-  painted mountain-temple panorama backdrop to the north.
+  clusters, bushes, rock formations and distant mountain cones.
 - Characters are billboard robed sprites (grey swordsman, red warrior,
   white cultivator) with name labels, health bars, hit flash,
   knockback, fall-over at 0 hp and respawn.
@@ -46,7 +64,7 @@ outside the chunkiness it goes.
 - 1 Palm Strike (a palm-shaped shot from your hand)
 - 2 Qi Palm Wave (bigger, with a rotating qi ring)
 - 3 Heavenly Palm (huge, smooth, golden ring)
-- H toggle help, Esc release mouse, click to recapture
+- H toggle help, F2 FPS counter, Esc release mouse, click to recapture
 
 Hit the townsfolk to knock them down; they get back up after a few
 seconds. Qi regenerates.

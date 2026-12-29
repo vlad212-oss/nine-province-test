@@ -1,8 +1,9 @@
 extends Node
-## Nine Provinces Playground v0.2.3
+## Nine Provinces Playground v0.2.13
 ## Daggerfall-style 2.5D pixel test, reskinned with the asset pack to
-## match browser space v0.2.3: plaster houses with lattice windows and tiled
-## gabled roofs, billboard sprite props/trees/characters, lanterns, banners.
+## match browser space v0.2.13: dusk grade, glowing lanterns, banded sky
+## with no panorama image, plaster houses with lattice windows and tiled
+## gabled roofs, billboard sprite props/trees/characters, banners.
 ## The mortal world renders chunky at 400x240 (1.5x Daggerfall's 320x200
 ## pixel count) in a SubViewport, while qi skills draw smooth on a
 ## full-resolution overlay — the harder the skill, the further outside the
@@ -20,6 +21,9 @@ var camera: Camera3D
 var overlay: Control
 var hud_label: Label
 var help_label: Label
+var fps_label: Label
+var show_fps := true
+var fps_timer := 0.0
 var qi_bar: ColorRect
 var qi_bar_bg: ColorRect
 var title_rect: TextureRect
@@ -45,11 +49,14 @@ var projectiles: Array = []  # dicts: pos, vel, skill, life, trail[]
 var particles: Array = []    # dicts: pos, vel, life, max_life, size, colour
 var floaters: Array = []     # dicts: pos, text, life, colour
 var colliders: Array = []    # AABB list for houses/walls/props
+var circle_colliders: Array = []  # Vector3(x, z, radius): trees/props/posts
+var lantern_lights: Array = []    # dicts: light, halo, base, phase
 var time := 0.0
 var show_help := true
 var _mat_cache := {}
 
 func _ready() -> void:
+	Engine.max_fps = 60
 	_build_viewport()
 	_build_world()
 	_build_town()
@@ -78,23 +85,45 @@ func _build_viewport() -> void:
 	camera.fov = 75.0
 	camera.far = 260.0
 	world.add_child(camera)
+	# Fixed world-direction sun: it never turns with the player.
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, -32, 0)
-	sun.light_energy = 1.15
+	sun.rotation_degrees = Vector3(-24, -38, 0)
+	sun.light_color = Color(1.0, 0.72, 0.48)
+	sun.light_energy = 0.55
 	sun.shadow_enabled = false
 	world.add_child(sun)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.62, 0.72, 0.78)
+	# Banded dusk sky (gradient bands + sun disc), world-anchored.
+	# No panorama image in the skybox.
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.10, 0.14, 0.24)
+	sky_mat.sky_horizon_color = Color(0.42, 0.36, 0.34)
+	sky_mat.sky_curve = 0.14
+	sky_mat.sky_energy_multiplier = 0.85
+	sky_mat.ground_bottom_color = Color(0.08, 0.09, 0.10)
+	sky_mat.ground_horizon_color = Color(0.30, 0.27, 0.26)
+	sky_mat.ground_curve = 0.08
+	sky_mat.sun_angle_max = 12.0
+	sky_mat.sun_curve = 0.06
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.75, 0.78, 0.8)
-	e.ambient_light_energy = 0.85
+	e.ambient_light_color = Color(0.34, 0.38, 0.48)
+	e.ambient_light_energy = 0.62
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.68, 0.76, 0.8)
-	e.fog_density = 0.012
+	e.fog_light_color = Color(0.30, 0.33, 0.40)
+	e.fog_density = 0.010
+	# Dusk grade: close to Daggerfall darkness, a bit brighter.
+	e.adjustment_enabled = true
+	e.adjustment_brightness = 0.94
+	e.adjustment_contrast = 1.10
+	e.adjustment_saturation = 0.92
 	env.environment = e
 	world.add_child(env)
+	_build_stars()
 
 # ---------- materials / textures ----------
 
@@ -109,8 +138,10 @@ func _mat(colour: Color) -> StandardMaterial3D:
 ## uv_scale/uv_offset also serve to crop a region (door, window) out of a
 ## full wall panel texture.
 func _asset_mat(path: String, uv_scale := Vector2.ONE, uv_offset := Vector2.ZERO,
-		alpha_scissor := false, double_sided := false) -> StandardMaterial3D:
-	var key := "%s|%s|%s|%s|%s" % [path, uv_scale, uv_offset, alpha_scissor, double_sided]
+		alpha_scissor := false, double_sided := false,
+		emission_energy := 0.0) -> StandardMaterial3D:
+	var key := "%s|%s|%s|%s|%s|%s" % [path, uv_scale, uv_offset, alpha_scissor,
+		double_sided, emission_energy]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var m := StandardMaterial3D.new()
@@ -125,6 +156,11 @@ func _asset_mat(path: String, uv_scale := Vector2.ONE, uv_offset := Vector2.ZERO
 		m.alpha_scissor_threshold = 0.5
 	if double_sided:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if emission_energy > 0.0:
+		m.emission_enabled = true
+		m.emission = Color(1.0, 0.72, 0.38)
+		m.emission_texture = m.albedo_texture
+		m.emission_energy_multiplier = emission_energy
 	_mat_cache[key] = m
 	return m
 
@@ -166,7 +202,7 @@ func _quad(parent: Node3D, pos: Vector3, size: Vector2, mat: Material, rot_y := 
 ## Billboard sprite standing on the ground at pos, given total height.
 ## Cylindrical billboard (fixed Y) like Daggerfall; alpha-scissor cutout.
 func _sprite(parent: Node3D, path: String, pos: Vector3, height: float,
-		flip := false) -> Sprite3D:
+		flip := false, collide_radius := 0.0) -> Sprite3D:
 	var s := Sprite3D.new()
 	s.texture = load(A + path)
 	s.pixel_size = height / float(s.texture.get_height())
@@ -178,29 +214,127 @@ func _sprite(parent: Node3D, path: String, pos: Vector3, height: float,
 	s.flip_h = flip
 	s.position = pos + Vector3(0, height * 0.5, 0)
 	parent.add_child(s)
+	if collide_radius > 0.0:
+		_circle_collider(pos.x, pos.z, collide_radius)
 	return s
 
 func _collider(x: float, z: float, w: float, d: float, h := 4.0) -> void:
 	colliders.append(AABB(Vector3(x - w * 0.5, 0, z - d * 0.5), Vector3(w, h, d)))
+
+func _circle_collider(x: float, z: float, radius: float) -> void:
+	circle_colliders.append(Vector3(x, z, radius))
+
+var _glow_texture: Texture2D
+func _radial_glow_texture() -> Texture2D:
+	if _glow_texture:
+		return _glow_texture
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var d := Vector2(x - 31.5, y - 31.5).length() / 31.5
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a * a))
+	_glow_texture = ImageTexture.create_from_image(img)
+	return _glow_texture
+
+## Faint stars fixed on a world dome; they do not turn with the player.
+func _build_stars() -> void:
+	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.9, 0.93, 1.0, 0.85))
+	var tex := ImageTexture.create_from_image(img)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	for i in 140:
+		var az := rng.randf() * TAU
+		var el := rng.randf_range(0.28, 1.35)
+		var star := Sprite3D.new()
+		star.texture = tex
+		star.pixel_size = rng.randf_range(0.10, 0.22)
+		star.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		star.shaded = false
+		star.modulate = Color(1, 1, 1, rng.randf_range(0.35, 0.8))
+		star.position = Vector3(cos(az) * cos(el), sin(el), sin(az) * cos(el)) * 225.0
+		world.add_child(star)
+
+## Lantern sprite + warm halo + ground light pool + gentle flicker.
+## Real OmniLights only where with_light, to keep the light count sane;
+## every lantern gets the emissive halo/pool, depth-tested in 3D.
+func _lantern(path: String, pos: Vector3, height: float, flip := false,
+		with_light := false, head_frac := 0.82) -> void:
+	_sprite(world, path, pos, height, flip, 0.32)
+	var head := pos + Vector3(0, height * head_frac, 0)
+	var halo := Sprite3D.new()
+	halo.texture = _radial_glow_texture()
+	halo.pixel_size = 2.6 / 64.0
+	halo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	halo.shaded = false
+	halo.modulate = Color(1.0, 0.72, 0.38, 0.42)
+	halo.position = head
+	world.add_child(halo)
+	var pool := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(4.6, 4.6)
+	var pool_mat := StandardMaterial3D.new()
+	pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool_mat.albedo_texture = _radial_glow_texture()
+	pool_mat.albedo_color = Color(1.0, 0.66, 0.32, 0.30)
+	pool_mat.no_depth_test = false
+	quad.material = pool_mat
+	pool.mesh = quad
+	pool.rotation_degrees.x = -90.0
+	pool.position = pos + Vector3(0, 0.09, 0)
+	world.add_child(pool)
+	var entry := {"light": null, "halo": halo, "base": 0.0,
+		"phase": randf() * TAU}
+	if with_light:
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.70, 0.40)
+		light.light_energy = 1.15
+		light.omni_range = 8.0
+		light.omni_attenuation = 1.4
+		light.shadow_enabled = false
+		light.position = head
+		world.add_child(light)
+		entry["light"] = light
+		entry["base"] = 1.15
+	lantern_lights.append(entry)
 
 # ---------- world / town ----------
 
 func _build_world() -> void:
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(180, 180)
-	plane.material = _asset_mat("ground/grass.png", Vector2(64, 64))
+	plane.size = Vector2(280, 280)
+	plane.material = _asset_mat("ground/grass.png", Vector2(100, 100))
 	ground.mesh = plane
 	world.add_child(ground)
 	# packed-earth crossroads streets, slightly above the grass
-	var road_mat := _asset_mat("ground/packed_earth.png", Vector2(2, 38), Vector2(0.5, 0))
+	# Main road runs straight through the gate to the horizon (south).
+	var road_mat := _asset_mat("ground/packed_earth.png", Vector2(2, 60), Vector2(0.5, 0))
 	var road_ns := MeshInstance3D.new()
 	var p1 := PlaneMesh.new()
-	p1.size = Vector2(5.5, 95)
+	p1.size = Vector2(5.5, 150)
 	p1.material = road_mat
 	road_ns.mesh = p1
-	road_ns.position = Vector3(0, 0.03, 0)
+	road_ns.position = Vector3(0, 0.03, 25)
 	world.add_child(road_ns)
+	# Straight stone kerbs so road edges never stair-step.
+	var kerb_mat := _asset_mat("ground/stone.png", Vector2(30, 1))
+	for sx in [-2.9, 2.9]:
+		_box(world, Vector3(sx, 0.07, 25), Vector3(0.3, 0.14, 150), kerb_mat)
+	# Field patches either side of the road beyond the gate.
+	var field_cols := [Color(0.30, 0.34, 0.16), Color(0.38, 0.34, 0.18),
+		Color(0.24, 0.30, 0.15), Color(0.42, 0.36, 0.20)]
+	for i in 8:
+		var fx := -26.0 if i % 2 == 0 else 26.0
+		var field := MeshInstance3D.new()
+		var fp := PlaneMesh.new()
+		fp.size = Vector2(38, 17)
+		fp.material = _mat(field_cols[i % field_cols.size()])
+		field.mesh = fp
+		field.position = Vector3(fx, 0.02, 38.0 + float(i / 2) * 18.0)
+		world.add_child(field)
 	var road_ew := MeshInstance3D.new()
 	var p2 := PlaneMesh.new()
 	p2.size = Vector2(54, 5)
@@ -216,9 +350,11 @@ func _build_world() -> void:
 	square.mesh = p3
 	square.position = Vector3(0, 0.06, 0.5)
 	world.add_child(square)
-	# distant mountains (cones) + painted panorama backdrop to the north
-	var mmat := _mat(Color(0.45, 0.55, 0.58))
-	var smat := _mat(Color(0.92, 0.94, 0.95))
+	var tree_kinds := ["nature/pine_tree.png", "nature/broadleaf_tree.png",
+		"nature/pine_tree.png", "nature/cherry_blossom_tree.png"]
+	# distant mountains (cones) ringing the horizon
+	var mmat := _mat(Color(0.24, 0.30, 0.36))
+	var smat := _mat(Color(0.62, 0.66, 0.72))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 14:
@@ -228,15 +364,14 @@ func _build_world() -> void:
 		var p := Vector3(sin(ang) * dist, h * 0.5 - 1.0, cos(ang) * dist)
 		_cone(world, p, rng.randf_range(16.0, 26.0), h, mmat)
 		_cone(world, p + Vector3(0, h * 0.38, 0), 5.0, h * 0.28, smat)
-	_sprite(world, "backgrounds/mountain_temple_panorama.png",
-		Vector3(0, -2.0, -92), 23.0)
-	_sprite(world, "backgrounds/mountain_temple_panorama.png",
-		Vector3(-76, -2.0, -62), 18.0, true)
-	_sprite(world, "backgrounds/mountain_temple_panorama.png",
-		Vector3(76, -2.0, -62), 18.0)
+	# Distant tree lines flanking the road to the horizon.
+	for i in 16:
+		var tz := 34.0 + float(i) * 4.5
+		_sprite(world, tree_kinds[i % tree_kinds.size()],
+			Vector3(-7.5 - float(i % 3) * 2.0, 0, tz), 6.0, i % 2 == 0)
+		_sprite(world, tree_kinds[(i + 1) % tree_kinds.size()],
+			Vector3(7.5 + float(i % 3) * 2.0, 0, tz + 2.0), 6.0, i % 2 == 1)
 	# nature billboards: trees, bamboo, bushes, rocks
-	var tree_kinds := ["nature/pine_tree.png", "nature/broadleaf_tree.png",
-		"nature/pine_tree.png", "nature/cherry_blossom_tree.png"]
 	for i in 52:
 		var x := rng.randf_range(-54.0, 54.0)
 		var z := rng.randf_range(-54.0, 54.0)
@@ -245,16 +380,16 @@ func _build_world() -> void:
 		if absf(x) < 27.0 and absf(z) < 25.0 and rng.randf() < 0.68:
 			continue
 		_sprite(world, tree_kinds[i % tree_kinds.size()], Vector3(x, 0, z),
-			rng.randf_range(5.0, 7.0), i % 2 == 0)
+			rng.randf_range(5.0, 7.0), i % 2 == 0, 0.45)
 	for spot in [Vector3(-21, 0, -20), Vector3(21, 0, -18), Vector3(-23, 0, 11),
 			Vector3(23, 0, 17), Vector3(-19, 0, -26), Vector3(19, 0, 24)]:
 		for j in 4:
 			_sprite(world, "nature/bamboo.png",
 				spot + Vector3(rng.randf_range(-1.2, 1.2), 0, rng.randf_range(-1.2, 1.2)),
-				rng.randf_range(4.0, 5.2), j % 2 == 0)
+				rng.randf_range(4.0, 5.2), j % 2 == 0, 0.30)
 	for spot in [Vector3(-6.2, 0, 20), Vector3(6.2, 0, 20), Vector3(7.0, 0, -7),
 			Vector3(-12.5, 0, 6.5)]:
-		_sprite(world, "nature/cherry_blossom_tree.png", spot, 5.6)
+		_sprite(world, "nature/cherry_blossom_tree.png", spot, 5.6, false, 0.45)
 	for i in 26:
 		var x := rng.randf_range(-40.0, 40.0)
 		var z := rng.randf_range(-40.0, 40.0)
@@ -265,7 +400,7 @@ func _build_world() -> void:
 		_sprite(world, bush, Vector3(x, 0, z), rng.randf_range(0.8, 1.25), i % 2 == 0)
 	for spot in [Vector3(-26, 0, -6), Vector3(27, 0, 4), Vector3(-17, 0, 26),
 			Vector3(18, 0, -27), Vector3(30, 0, -20)]:
-		_sprite(world, "nature/rock_formation.png", spot, 2.6)
+		_sprite(world, "nature/rock_formation.png", spot, 2.6, false, 1.0)
 
 ## Closed 3D house: plaster walls, cropped door/window panels flush on the
 ## street facade, dark-wood posts and beam, stone skirt, gabled tiled roof
@@ -336,9 +471,10 @@ func _house(x: float, z: float, rot_y: float, red_roof: bool,
 	var door_mat := _asset_mat("walls/plaster_door.png",
 		Vector2(0.40, 0.68), Vector2(0.30, 0.32))
 	var win_mat := _asset_mat("walls/plaster_window.png",
-		Vector2(0.44, 0.44), Vector2(0.28, 0.19))
+		Vector2(0.44, 0.44), Vector2(0.28, 0.19), false, false, 0.85)
 	_quad(root, Vector3(0, 1.02, d * 0.5 + 0.04), Vector2(1.2, 2.04), door_mat)
-	_box(root, Vector3(0, 0.09, d * 0.5 + 0.38), Vector3(1.7, 0.18, 0.7),
+	# One low grounded step, door width, flush with the plinth skirt.
+	_box(root, Vector3(0, 0.11, d * 0.5 + 0.24), Vector3(1.3, 0.22, 0.48),
 		_asset_mat("ground/stone.png", Vector2(1, 1)))
 	for sx in [-1.0, 1.0]:
 		_quad(root, Vector3(sx * w * 0.32, 1.9, d * 0.5 + 0.04),
@@ -372,10 +508,10 @@ func _build_town() -> void:
 	_house(16, 14, PI, true)
 	# teahouse, bigger, red roof, calligraphy banners flanking the door
 	_house(-15, -2, PI / 2, true, 8.0, 6.0, 4.2, "banners/calligraphy_banner.png")
-	_sprite(world, "props/porcelain_vase.png", Vector3(-11.4, 0, -4.6), 0.85)
-	_sprite(world, "props/table_and_bench.png", Vector3(-10.8, 0, 1.8), 1.35)
-	_sprite(world, "props/red_lantern.png", Vector3(-11.3, 0, -5.6), 3.1)
-	_sprite(world, "props/red_lantern.png", Vector3(-11.3, 0, 1.6), 3.1, true)
+	_sprite(world, "props/porcelain_vase.png", Vector3(-11.4, 0, -4.6), 0.85, false, 0.4)
+	_sprite(world, "props/table_and_bench.png", Vector3(-10.8, 0, 1.8), 1.35, false, 0.9)
+	_lantern("props/red_lantern.png", Vector3(-11.3, 0, -5.6), 3.1, false, true)
+	_lantern("props/red_lantern.png", Vector3(-11.3, 0, 1.6), 3.1, true, true)
 	# village gate to the south: 3D posts + tiled roof, walk through it
 	var wood_mat := _asset_mat("walls/dark_wood.png", Vector2(1, 4))
 	for sx in [-3.4, 3.4]:
@@ -402,8 +538,8 @@ func _build_town() -> void:
 		gate_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		gate_label.position = Vector3(0, 4.55, 24.0 + side)
 		world.add_child(gate_label)
-	_sprite(world, "props/stone_lantern.png", Vector3(-4.6, 0, 22.6), 1.9)
-	_sprite(world, "props/stone_lantern.png", Vector3(4.6, 0, 22.6), 1.9, true)
+	_lantern("props/stone_lantern.png", Vector3(-4.6, 0, 22.6), 1.9, false, true, 0.62)
+	_lantern("props/stone_lantern.png", Vector3(4.6, 0, 22.6), 1.9, true, true, 0.62)
 	# well in the square
 	_sprite(world, "props/water_well.png", Vector3(-4.5, 0, 5.5), 2.5)
 	_collider(-4.5, 5.5, 2.0, 2.0, 2.5)
@@ -412,38 +548,40 @@ func _build_town() -> void:
 		var x := 5.8 + float(i) * 3.6
 		_sprite(world, "props/market_stall.png", Vector3(x, 0, 6.5), 2.75, i == 1)
 		_collider(x, 6.5, 3.0, 1.8, 2.75)
-	_sprite(world, "props/crate_stack_wide.png", Vector3(4.6, 0, 8.6), 1.45)
-	_sprite(world, "props/barrel.png", Vector3(13.8, 0, 8.4), 0.95)
-	_sprite(world, "props/barrel.png", Vector3(14.6, 0, 8.0), 0.95, true)
-	_sprite(world, "props/sack_left.png", Vector3(12.9, 0, 8.7), 0.62)
-	_sprite(world, "props/sack_right.png", Vector3(13.4, 0, 8.8), 0.62)
+	_sprite(world, "props/crate_stack_wide.png", Vector3(4.6, 0, 8.6), 1.45, false, 0.8)
+	_sprite(world, "props/barrel.png", Vector3(13.8, 0, 8.4), 0.95, false, 0.45)
+	_sprite(world, "props/barrel.png", Vector3(14.6, 0, 8.0), 0.95, true, 0.45)
+	_sprite(world, "props/sack_left.png", Vector3(12.9, 0, 8.7), 0.62, false, 0.4)
+	_sprite(world, "props/sack_right.png", Vector3(13.4, 0, 8.8), 0.62, false, 0.4)
 	_collider(4.6, 8.6, 1.5, 1.5, 1.5)
 	# crates, barrels, sacks, drying rack around the houses
-	_sprite(world, "props/crate_stack_wide.png", Vector3(-6.0, 0, -11.5), 1.45, true)
-	_sprite(world, "props/crate_stack.png", Vector3(6.1, 0, -12.2), 1.5)
-	_sprite(world, "props/barrel.png", Vector3(-6.2, 0, 12.6), 0.95)
-	_sprite(world, "props/sack_left.png", Vector3(-5.5, 0, 12.9), 0.62)
-	_sprite(world, "props/drying_rack.png", Vector3(12.6, 0, -5.5), 2.2)
-	_sprite(world, "props/stone_lantern.png", Vector3(-6.4, 0, -5.8), 1.9)
-	_sprite(world, "props/table_and_bench.png", Vector3(6.8, 0, 12.8), 1.35, true)
+	_sprite(world, "props/crate_stack_wide.png", Vector3(-6.0, 0, -11.5), 1.45, true, 0.8)
+	_sprite(world, "props/crate_stack.png", Vector3(6.1, 0, -12.2), 1.5, false, 0.8)
+	_sprite(world, "props/barrel.png", Vector3(-6.2, 0, 12.6), 0.95, false, 0.45)
+	_sprite(world, "props/sack_left.png", Vector3(-5.5, 0, 12.9), 0.62, false, 0.4)
+	_sprite(world, "props/drying_rack.png", Vector3(12.6, 0, -5.5), 2.2, false, 0.7)
+	_lantern("props/stone_lantern.png", Vector3(-6.4, 0, -5.8), 1.9, false, true, 0.62)
+	_sprite(world, "props/table_and_bench.png", Vector3(6.8, 0, 12.8), 1.35, true, 0.9)
 	# banners on posts by the square
 	for spot in [[Vector3(-6.6, 0, 3.2), "banners/dragon_banner.png"],
 			[Vector3(6.6, 0, -3.4), "banners/red_emblem_banner.png"],
 			[Vector3(-6.6, 0, -13.5), "banners/blossom_banner.png"]]:
 		var p: Vector3 = spot[0]
 		_box(world, p + Vector3(0, 1.7, 0), Vector3(0.16, 3.4, 0.16), wood_mat)
-		_sprite(world, spot[1], p + Vector3(0, 0.55, 0), 2.85)
+		_sprite(world, spot[1], p + Vector3(0, 0.55, 0), 2.85, false, 0.3)
 	# lanterns along the road (sprite includes its pole)
 	for i in 6:
 		var z := -18.0 + float(i) * 7.5
 		var path := "props/red_lantern.png" if i % 2 == 0 else "props/yellow_lantern.png"
-		_sprite(world, path, Vector3(-3.7, 0, z), 3.3)
-		_sprite(world, path, Vector3(3.7, 0, z), 3.3, true)
+		# Real light on alternating pairs; halo + pool on every lantern.
+		_lantern(path, Vector3(-3.7, 0, z), 3.3, false, i % 2 == 0)
+		_lantern(path, Vector3(3.7, 0, z), 3.3, true, i % 2 == 1)
 	# training yard: posts and a stone
 	for i in 4:
 		_box(world, Vector3(-13.0 + float(i) * 2.2, 0.8, -9.0),
 			Vector3(0.4, 1.6, 0.4), wood_mat)
-	_sprite(world, "nature/rock_formation.png", Vector3(13, 0, 3), 1.7)
+		_circle_collider(-13.0 + float(i) * 2.2, -9.0, 0.35)
+	_sprite(world, "nature/rock_formation.png", Vector3(13, 0, 3), 1.7, false, 0.8)
 
 # ---------- characters (billboard robed sprites) ----------
 
@@ -494,6 +632,7 @@ func _build_title() -> void:
 	title_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	title_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	title_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_rect.modulate = Color(0.72, 0.74, 0.82)
 	title_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(title_rect)
 
@@ -526,13 +665,22 @@ func _build_overlay() -> void:
 	help_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	help_label.add_theme_constant_override("shadow_offset_x", 2)
 	help_label.add_theme_constant_override("shadow_offset_y", 2)
-	help_label.text = "NINE PROVINCES PLAYGROUND v0.2.3\n" \
+	help_label.text = "NINE PROVINCES PLAYGROUND v0.2.13\n" \
 		+ "WASD move · mouse look · Shift sprint · Space jump\n" \
 		+ "Left click / F: cast skill · 1 Palm Strike · 2 Qi Palm Wave · 3 Heavenly Palm\n" \
-		+ "H help · Esc release mouse · click to recapture\n" \
+		+ "H help · F2 FPS counter · Esc release mouse · click to recapture\n" \
 		+ "World is chunky 400x240. Qi is not. Harder skill = smoother qi.\n" \
 		+ "Press any key or click to enter Greenstream."
 	add_child(help_label)
+	fps_label = Label.new()
+	fps_label.position = Vector2(WIN_W - 110, 14)
+	fps_label.add_theme_font_size_override("font_size", 20)
+	fps_label.add_theme_color_override("font_color", Color(0.97, 0.94, 0.85))
+	fps_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	fps_label.add_theme_constant_override("shadow_offset_x", 2)
+	fps_label.add_theme_constant_override("shadow_offset_y", 2)
+	fps_label.text = "60 FPS"
+	add_child(fps_label)
 	qi_bar_bg = ColorRect.new()
 	qi_bar_bg.color = Color(0.1, 0.12, 0.16, 0.75)
 	qi_bar_bg.position = Vector2(16, WIN_H - 34)
@@ -584,6 +732,9 @@ func _input(event: InputEvent) -> void:
 			KEY_H:
 				show_help = not show_help
 				help_label.visible = show_help
+			KEY_F2:
+				show_fps = not show_fps
+				fps_label.visible = show_fps
 
 func _cast() -> void:
 	if cooldowns[skill] > 0.0 or qi < skill_costs[skill]:
@@ -619,6 +770,17 @@ func _process(delta: float) -> void:
 	qi = minf(100.0, qi + delta * 11.0)
 	for s in cooldowns:
 		cooldowns[s] = maxf(0.0, cooldowns[s] - delta)
+	# Lantern flicker: gentle, per-lantern phase.
+	for entry in lantern_lights:
+		var flick := 0.92 + 0.08 * sin(time * 7.0 + entry["phase"]) \
+			+ 0.04 * sin(time * 13.7 + entry["phase"] * 2.0)
+		if entry["light"]:
+			(entry["light"] as OmniLight3D).light_energy = entry["base"] * flick
+		(entry["halo"] as Sprite3D).modulate.a = 0.42 * flick
+	fps_timer += delta
+	if fps_timer >= 0.5:
+		fps_timer = 0.0
+		fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	qi_bar.size.x = 256.0 * qi / 100.0
 	hud_label.text = "Skill %d: %s   (qi cost %d)      Qi %d" % [
 		skill, skill_names[skill], int(skill_costs[skill]), int(qi)]
@@ -657,9 +819,9 @@ func _update_player(delta: float) -> void:
 	# keep in town bounds
 	player_pos.x = clampf(player_pos.x, -34.0, 34.0)
 	player_pos.z = clampf(player_pos.z, -34.0, 34.0)
-	# simple AABB push-out
+	# AABB push-out with player radius (houses, stalls, well, gate posts)
 	for box in colliders:
-		var b := box as AABB
+		var b := (box as AABB).grow(0.35)
 		var p := Vector3(player_pos.x, 0.5, player_pos.z)
 		if b.has_point(p):
 			var left := p.x - b.position.x
@@ -668,13 +830,36 @@ func _update_player(delta: float) -> void:
 			var far := b.position.z + b.size.z - p.z
 			var m := minf(minf(left, right_d), minf(near, far))
 			if m == left:
-				player_pos.x = b.position.x - 0.05
+				player_pos.x = b.position.x - 0.02
 			elif m == right_d:
-				player_pos.x = b.position.x + b.size.x + 0.05
+				player_pos.x = b.position.x + b.size.x + 0.02
 			elif m == near:
-				player_pos.z = b.position.z - 0.05
+				player_pos.z = b.position.z - 0.02
 			else:
-				player_pos.z = b.position.z + b.size.z + 0.05
+				player_pos.z = b.position.z + b.size.z + 0.02
+	# Circle push-out: trees, bamboo, barrels, crates, posts, lanterns...
+	for cc in circle_colliders:
+		var c := cc as Vector3
+		var dx := player_pos.x - c.x
+		var dz := player_pos.z - c.z
+		var min_d := c.z + 0.35
+		var d2 := dx * dx + dz * dz
+		if d2 < min_d * min_d and d2 > 0.0001:
+			var d := sqrt(d2)
+			player_pos.x = c.x + dx / d * min_d
+			player_pos.z = c.z + dz / d * min_d
+	# Characters are solid too (until knocked down).
+	for ch in characters:
+		if ch["fall"] > 0.0:
+			continue
+		var root := ch["root"] as Node3D
+		var dx2 := player_pos.x - root.position.x
+		var dz2 := player_pos.z - root.position.z
+		var d22 := dx2 * dx2 + dz2 * dz2
+		if d22 < 0.81 and d22 > 0.0001:
+			var d := sqrt(d22)
+			player_pos.x = root.position.x + dx2 / d * 0.9
+			player_pos.z = root.position.z + dz2 / d * 0.9
 	camera.position = player_pos
 	camera.rotation = Vector3(pitch, yaw, 0)
 
@@ -782,6 +967,19 @@ func _update_characters(delta: float) -> void:
 
 # ---------- smooth qi drawing ----------
 
+## True if a building/prop collider blocks the view of pos, so smooth
+## qi, health bars and floaters never shine through houses.
+func _is_occluded(pos: Vector3) -> bool:
+	var from := player_pos
+	var dist := from.distance_to(pos)
+	if dist < 1.2:
+		return false
+	var to := pos - (pos - from).normalized() * 0.35
+	for box in colliders:
+		if (box as AABB).intersects_segment(from, to):
+			return true
+	return false
+
 func _to_screen(pos: Vector3) -> Vector2:
 	# camera lives in the 400x240 SubViewport; scale up to the window
 	return camera.unproject_position(pos) * SCALE
@@ -795,7 +993,7 @@ func _draw_overlay() -> void:
 	for c in characters:
 		var root := c["root"] as Node3D
 		var head: Vector3 = root.position + Vector3(0, 3.0, 0)
-		if camera.is_position_behind(head):
+		if camera.is_position_behind(head) or _is_occluded(head):
 			continue
 		var sp := _to_screen(head)
 		var w := clampf(900.0 / maxf(1.0, player_pos.distance_to(head)), 34.0, 110.0)
@@ -810,7 +1008,7 @@ func _draw_overlay() -> void:
 		_draw_palm_shot(pr)
 	# smooth qi particles
 	for p in particles:
-		if camera.is_position_behind(p["pos"]):
+		if camera.is_position_behind(p["pos"]) or _is_occluded(p["pos"]):
 			continue
 		var sp := _to_screen(p["pos"])
 		var a := clampf(p["life"] / p["max_life"], 0.0, 1.0)
@@ -820,7 +1018,7 @@ func _draw_overlay() -> void:
 	# floating damage text
 	var font := ThemeDB.fallback_font
 	for f in floaters:
-		if camera.is_position_behind(f["pos"]):
+		if camera.is_position_behind(f["pos"]) or _is_occluded(f["pos"]):
 			continue
 		var sp := _to_screen(f["pos"])
 		var col: Color = f["colour"]
@@ -832,7 +1030,7 @@ func _draw_overlay() -> void:
 
 func _draw_palm_shot(pr: Dictionary) -> void:
 	var pos: Vector3 = pr["pos"]
-	if camera.is_position_behind(pos):
+	if camera.is_position_behind(pos) or _is_occluded(pos):
 		return
 	var sk: int = pr["skill"]
 	var dist := maxf(1.2, player_pos.distance_to(pos))
@@ -843,7 +1041,7 @@ func _draw_palm_shot(pr: Dictionary) -> void:
 	var trail: Array = pr["trail"]
 	for i in trail.size():
 		var tp: Vector3 = trail[i]
-		if camera.is_position_behind(tp):
+		if camera.is_position_behind(tp) or _is_occluded(tp):
 			continue
 		var tsp := _to_screen(tp)
 		var f := 1.0 - float(i) / float(maxi(1, trail.size()))

@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; Nine Provinces Playground v0.2.3 — Daggerfall-style 2.5D pixel test.
+; Nine Provinces Playground v0.2.13 — Daggerfall-style 2.5D pixel test.
 ; World renders at 400x240 (1.5x Daggerfall's 320x200 pixel count) inside a
 ; SubViewport; qi effects draw smooth on a full-resolution overlay.
 
@@ -24,4 +24,4 @@ window/stretch/aspect="keep"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=true
-environment/defaults/default_clear_color=Color(0.62, 0.72, 0.78, 1)
+environment/defaults/default_clear_color=Color(0.16, 0.20, 0.27, 1)
