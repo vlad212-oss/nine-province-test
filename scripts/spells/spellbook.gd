@@ -4,6 +4,7 @@ const Fx=preload("res://scripts/spells/spell_fx.gd")
 const GOLD=Color("f2c37a")
 const PALE=Color("f4ebd8")
 const DIM=Color("95aaa9")
+const RED=Color("e08a72")
 const JADE=Color("72e4c2")
 var book:=Book.new()
 var school:=0
@@ -63,10 +64,13 @@ func handle(event:InputEvent):
 		KEY_UP,KEY_DOWN:
 			id=wrapi(id+(1 if key==KEY_DOWN else -1),group[1],group[2]+1)
 			note=""
-		KEY_ENTER,KEY_KP_ENTER: note="Technique learned." if book.learn(id) else "Could not save changes."
+		KEY_ENTER,KEY_KP_ENTER:
+			if not book.allowed(id): note="Reach %s first."%Book.realm_name(id)
+			else: note="Technique learned." if book.learn(id) else "Could not save changes."
 		KEY_L:
-			for n in range(1,Book.DATA.size()): book.known[n]=true
-			note="All techniques learned." if book.save() else "Could not save changes."
+			for n in range(1,Book.DATA.size()):
+				if book.allowed(n): book.known[n]=true
+			note="Learned everything your realm allows." if book.save() else "Could not save changes."
 		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9: bind_slot(key-KEY_1)
 		KEY_R:
 			book.slots=[1,2,3,0,0,0,0,0,0]
@@ -99,15 +103,17 @@ func _draw():
 		if n==id: draw_rect(Rect2(340,y,396,29),Color("3b3830"))
 		var slot:=book.slots.find(n)
 		line(str(slot+1) if slot>=0 else ("+" if book.known.has(n) else "·"),352,y+21,18,JADE)
-		line(Book.DATA[n][0],381,y+21,18,GOLD if n==id else (PALE if book.known.has(n) else DIM),350)
+		line(Book.DATA[n][0],381,y+21,18,GOLD if n==id else (PALE if book.known.has(n) and book.allowed(n) else DIM),240)
+		if not book.allowed(n): line(Book.realm_name(n),632,y+20,13,RED,100)
 	var entry:Array=Book.DATA[id]
 	line(entry[0],774,183,26,group[3],370)
 	line("Learned" if book.known.has(id) else "Unlearned",774,222,18,JADE if book.known.has(id) else GOLD)
 	line("%d qi     /     %.2f s cooldown"%[entry[3],entry[4]],774,266,20)
-	draw_multiline_string(ThemeDB.fallback_font,Vector2(774,318),Book.EFFECTS[entry[2]],HORIZONTAL_ALIGNMENT_LEFT,357,19,-1,DIM)
+	line("Realm:  "+Book.realm_name(id),774,294,18,JADE if book.allowed(id) else RED)
+	draw_multiline_string(ThemeDB.fallback_font,Vector2(774,332),Book.EFFECTS[entry[2]],HORIZONTAL_ALIGNMENT_LEFT,357,19,-1,DIM)
 	for i in 2:
 		draw_rect(Rect2(770,443+49*i,374,41),Color("284546") if i==0 else Color("27323b"))
-		line("Enter     Learn selected" if i==0 else "L           Learn all 120",790,470+49*i,18,PALE)
+		line("Enter     Learn selected" if i==0 else "L           Learn all for your realm",790,470+49*i,18,PALE)
 	line(note,774,568,17,GOLD)
 	for i in Book.SLOTS:
 		var x:=40+i*124.5

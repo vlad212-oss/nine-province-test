@@ -137,10 +137,13 @@ func meditate():
 		return
 	meditating=true
 	seat=g.player_pos
-	thickness=2
-	var here:=Vector2(seat.x,seat.z)
+	thickness=thickness_at(seat)
+
+func thickness_at(spot:Vector3) -> float:
+	var best:=2.0
 	for zone in zones:
-		if zone.centre.distance_to(here)<zone.radius: thickness=maxf(thickness,2+2*zone.high)
+		if zone.holds(spot): best=maxf(best,2+2*zone.high)
+	return best
 
 func _rise():
 	if not meditating: return
@@ -198,6 +201,9 @@ func cast():
 	var row:Array=Book.DATA[id]
 	var effect:String=row[2]
 	var power:int=row[5]
+	if not book.allowed(id):
+		say("Needs "+Book.realm_name(id),1.2)
+		return
 	if timers[id]>0:
 		say("Recovering")
 		return
@@ -385,7 +391,7 @@ func _draw_hud():
 	draw_rect(Rect2(66,582,180*qi/max_qi(),9),Color("5fd3e8"))
 	Fx.text(self,"Qi %d / %d"%[int(qi),int(max_qi())],Vector2(66,576),160,14,Fx.PALE)
 	var path=g.cultivation
-	var goal:="" if path.realm==7 else ("ready to advance (C)" if path.ready_to_advance() else "Gathered %d / %d"%[floori(path.gathered),int(path.needed())])
+	var goal:="" if path.realm==7 else ("ready to advance (C)" if path.ready_to_advance() else "needs more than qi (C)" if path.gathered>=path.needed() else "Gathered %d / %d"%[floori(path.gathered),int(path.needed())])
 	Fx.text(self,path.Trial.stage_name(path.realm,path.stage).replace("   "," "),Vector2(66,534),300,15,Fx.GOLD)
 	Fx.text(self,goal,Vector2(66,554),300,14,Fx.PALE)
 	if meditating: Fx.text(self,"Meditating   ·   +%d qi per second"%int(thickness),Vector2(300,440),600,20,Fx.CYAN,HORIZONTAL_ALIGNMENT_CENTER)

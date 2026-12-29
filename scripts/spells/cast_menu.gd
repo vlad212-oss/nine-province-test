@@ -45,6 +45,7 @@ func fill():
 
 func move_to(index:int):
 	if ids.is_empty(): return
+	note=""
 	at=clampi(index,0,ids.size()-1)
 	top=clampi(top,maxi(0,at-ROWS+1),at)
 	queue_redraw()
@@ -63,6 +64,10 @@ func change_school(step:int):
 
 func ready_spell():
 	if ids.is_empty(): return
+	if not book.allowed(ids[at]):
+		note="Reach %s first"%Book.realm_name(ids[at])
+		queue_redraw()
+		return
 	book.ready=ids[at]
 	close()
 
@@ -128,7 +133,7 @@ func _draw():
 		var y:=LIST.position.y+(n-top)*ROW_H
 		if n==at: draw_rect(Rect2(LIST.position.x,y,LIST.size.x,ROW_H-1),Color("40392a"))
 		draw_rect(Rect2(LIST.position.x,y+5,4,ROW_H-11),Book.SCHOOLS[row[1]][3])
-		var usable:bool=caster==null or (caster.timers[id]<=0 and caster.qi>=row[3])
+		var usable:bool=book.allowed(id) and (caster==null or (caster.timers[id]<=0 and caster.qi>=row[3]))
 		var slot:=book.slots.find(id)
 		if slot>=0: Fx.text(self,str(slot+1),Vector2(332,y+22),16,15,Fx.CYAN)
 		Fx.text(self,row[0],Vector2(354,y+22),330,18,Fx.GOLD if id==book.ready else (Fx.PALE if usable else Fx.DIM))
@@ -144,6 +149,7 @@ func _draw():
 		Fx.text(self,Book.SCHOOLS[row[1]][0],Vector2(822,200),280,15,Fx.DIM)
 		Fx.text(self,"%d qi     ·     %.1f s cooldown"%[row[3],row[4]],Vector2(822,240),280,17,Fx.PALE)
 		draw_multiline_string(ThemeDB.fallback_font,Vector2(822,282),Book.EFFECTS[row[2]],HORIZONTAL_ALIGNMENT_LEFT,280,18,-1,Fx.PALE)
+		Fx.text(self,"Realm:  "+Book.realm_name(ids[at]),Vector2(822,372),280,17,Fx.PALE if book.allowed(ids[at]) else Color("e08a72"))
 		if caster!=null: Fx.text(self,"You have %d qi"%int(caster.qi),Vector2(822,400),280,17,Fx.CYAN)
 		Fx.text(self,"Click or Enter    Ready this spell",Vector2(822,446),280,16,Fx.GOLD)
 		Fx.text(self,"1 – 9    Put on a quick key",Vector2(822,474),280,16,Fx.DIM)

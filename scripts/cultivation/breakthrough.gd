@@ -16,6 +16,20 @@ const RED=Color("ff8368")
 const MID=Vector2(600,343)
 const FIGURE=preload("res://assets/characters/straw_hat_wanderer.png")
 const SpiritPlane=preload("res://scripts/cultivation/spirit_plane.gd")
+const Items=preload("res://scripts/items.gd")
+const Book=preload("res://scripts/spells/catalog.gd")
+## What entering a realm takes besides qi. Goods and money are used up only when
+## you succeed. "qi" is how thick it must be around you, as meditation shows it;
+## "kind" is a kind of natural place; "school" is a school to know a spell from.
+const REQUIRES:={
+	2:{"items":{"Ginseng":1,"Herbal salve":2}},
+	3:{"items":{"Qi Condensation core":2},"qi":10},
+	4:{"items":{"Foundation core":3},"copper":10*Items.Money.GOLD},
+	5:{"items":{"Golden core":2},"school":10},
+	6:{"items":{"Nascent Soul core":2},"kind":"mountain"},
+	7:{"items":{"Mahayana core":1},"copper":10*Items.Money.LOW,"place":"Celestial Peak"},
+}
+var world=null   # the map; without it only qi counts
 var spellbook:Control
 var cast_menu:Control
 var fight:SpiritPlane
@@ -74,7 +88,39 @@ func needed() -> float:
 	return ceilf(share(ENTER,1))
 
 func ready_to_advance() -> bool:
-	return realm<7 and gathered>=needed()
+	return realm<7 and gathered>=needed() and checklist().all(func(line): return line[1])
+
+func terms() -> Dictionary:
+	if world==null or realm==7 or stage+1<Trial.COUNTS[realm]: return {}
+	return REQUIRES.get(realm+1,{})
+
+## Everything needed besides qi, as [text, whether you have it].
+func checklist() -> Array:
+	var need:=terms()
+	var lines:=[]
+	for item in need.get("items",{}):
+		var have:int=world.market.bag.get(item,0)
+		var count:int=need.items[item]
+		lines.append(["%s   %d / %d"%[item,mini(have,count),count],have>=count])
+	if need.has("copper"): lines.append([Items.Money.text(need.copper),world.market.copper>=need.copper])
+	if need.has("school"):
+		lines.append(["Know a %s spell"%Book.SCHOOLS[need.school][0],not spellbook.book.learned(need.school).is_empty()])
+	if need.has("qi"):
+		lines.append(["Be where meditation gives %d qi or more"%need.qi,world.magic.thickness_at(world.player_pos)>=need.qi])
+	if need.has("kind") or need.has("place"):
+		var there:bool=world.magic.zones.any(func(zone): return zone.holds(world.player_pos) and (zone.name==need.get("place") or zone.kind==need.get("kind","none")))
+		lines.append(["Be on "+need.place if need.has("place") else "Be on a famous "+need.kind,there])
+	return lines
+
+func pay():
+	var need:=terms()
+	if need.is_empty(): return
+	var market=world.market
+	for item in need.get("items",{}):
+		market.bag[item]-=need.items[item]
+		if market.bag[item]<=0: market.bag.erase(item)
+	market.copper-=need.get("copper",0)
+	market.store()
 
 func open():
 	previous_mouse=Input.mouse_mode
@@ -107,6 +153,7 @@ func advance():
 		clock=0
 		return
 	if major:
+		pay()
 		realm+=1
 		stage=0
 	else: stage+=1
@@ -187,6 +234,17 @@ func _process(delta:float):
 func text_at(s:String,y:float,px:int,col:Color=PAPER,x:float=600):
 	draw_string(ThemeDB.fallback_font,Vector2(x-560,y),s,HORIZONTAL_ALIGNMENT_CENTER,1120,px,col)
 
+func show_list(list:Array):
+	var font:=ThemeDB.fallback_font
+	draw_string(font,Vector2(72,254),"ALSO NEEDED",HORIZONTAL_ALIGNMENT_LEFT,360,15,GOLD)
+	for i in list.size():
+		var y:=288+i*34
+		var col:Color=JADE if list[i][1] else RED
+		if list[i][1]: draw_circle(Vector2(80,y-6),6,col)
+		else: circle(Vector2(80,y-6),6,col)
+		draw_string(font,Vector2(98,y),list[i][0],HORIZONTAL_ALIGNMENT_LEFT,360,18,PAPER if list[i][1] else col)
+	draw_string(font,Vector2(72,294+list.size()*34),"Used up only if you succeed.",HORIZONTAL_ALIGNMENT_LEFT,360,14,Color(PAPER,.6))
+
 func circle(p:Vector2,r:float,col:Color,width:=2.0):
 	draw_arc(p,r,0,TAU,96,col,width,true)
 
@@ -246,6 +304,9 @@ func _draw():
 		draw_texture_rect(FIGURE,Rect2(572,270,56,146),false)
 		text_at(Trial.stage_name(realm,stage),530,32)
 		text_at("Progress saved" if saved else "Save failed · progress is temporary",580,19,JADE if saved else RED)
+		if stage==0 and practice<0:
+			var fresh:=range(1,Book.DATA.size()).filter(func(id): return Book.realm_of(id)==realm).size()
+			text_at("%d more spells can be learned now (B)"%fresh,611,18,GOLD)
 		text_at("P   Practice          Esc   Return to world" if realm==7 else "Enter   Next trial          Esc   Return to world",650,20)
 		return
 	if practice>=0:
@@ -266,8 +327,11 @@ func _draw():
 			text_at("← →   Trial      Enter   Begin      F   Fight      P   Progression"+("      V   Preview animation" if major else ""),650,20,GOLD)
 		else:
 			var enough:=ready_to_advance()
-			text_at("Qi gathered   %d / %d"%[floori(gathered),int(needed())],563,20,JADE if enough else RED)
-			if not enough: text_at("Meditate (M) in the world or beat spirit beasts to gather more.",592,18)
+			text_at("Qi gathered   %d / %d"%[floori(gathered),int(needed())],563,20,JADE if gathered>=needed() else RED)
+			var list:=checklist()
+			if not list.is_empty(): show_list(list)
+			if gathered<needed(): text_at("Meditate (M) in the world or beat spirit beasts to gather more.",592,18)
+			elif not enough: text_at("You still need something from the list.",592,18)
 			elif encounter(): text_at("A spirit guards this breakthrough",592,18,RED)
 			text_at(("Enter   Begin          " if enough else "")+"P   Practice          Esc   Leave",650,22,GOLD)
 	else:

@@ -42,6 +42,7 @@ func run():
 	for ti in m.dummies:
 		for dummy in m.dummies[ti]:
 			check(g._river_distance(dummy.spot.x,dummy.spot.z)>=30,"Dummy in water")
+	g.cultivation.realm=7
 	press(KEY_TAB)
 	await process_frame
 	check(g.player_mode and m.visible,"Spell bar in player mode")
@@ -115,6 +116,7 @@ func run():
 	# Meditating gathers qi, more of it where strong beasts live, and stops when you move.
 	fresh(m,stand)
 	var path=g.cultivation
+	path.realm=0
 	m.meditate()
 	for i in 100: m.tick(.05)
 	check(m.meditating and path.gathered>=9.9,"Meditation gathers nothing")
@@ -131,6 +133,26 @@ func run():
 	copy.load_progress()
 	check(is_equal_approx(copy.gathered,path.gathered),"Qi is not saved")
 	copy.free()
+	# Low realms cannot learn or cast strong spells.
+	var book=g.spellbook.book
+	path.realm=0
+	book.ready=3
+	fresh(m,stand)
+	m.cast()
+	check(m.timers[3]>0,"Starting palm at Mortal")
+	for id in [25,111]:
+		path.realm=m.Book.realm_of(id)-1
+		book.ready=id
+		fresh(m,stand)
+		m.cast()
+		check(m.timers[id]==0 and m.qi==100,"Cast above your realm")
+		check(not book.learn(id),"Learned above your realm")
+		path.realm+=1
+		m.cast()
+		check(m.timers[id]>0 and book.learn(id),"Cast at the right realm")
+	for school in m.Book.SCHOOLS:
+		for id in range(school[1]+1,school[2]+1):
+			check(m.Book.realm_of(id)>=m.Book.realm_of(id-1),"Realms within a school "+str(id))
 	# The same spell hits harder, and you hold more, at a higher realm.
 	var dealt:=[]
 	var pools:=[]

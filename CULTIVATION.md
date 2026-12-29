@@ -37,6 +37,22 @@ You need enough gathered qi before you can try to advance. A breakthrough does n
 
 Layers and stages are spaced evenly between two realms, for the qi needed as well as for damage and casting qi. Damage grows like beast health, so a beast of your own realm always takes about the same number of hits.
 
+Entering some realms takes more than qi. The cultivation screen lists it, and shows what you already have. Goods and money are used up only when you succeed.
+
+| Realm entered | Also needed |
+|---|---|
+| Body Tempering | Nothing |
+| Qi Condensation | 1 Ginseng and 2 Herbal salves |
+| Foundation Establishment | 2 Qi Condensation cores, in a place where meditation gives 10 qi or more |
+| Golden Core | 3 Foundation cores and 10 gold |
+| Nascent Soul | 2 Golden cores and any Soul & Mind spell |
+| Mahayana | 2 Nascent Soul cores, on a mountain: Mount Song, Celestial Peak, Hundred Thousand Peaks or Rim Mountains |
+| Ascension | 1 Mahayana core and 10 low spirit stones, on Celestial Peak |
+
+Layers and stages inside a realm need only qi. Change the list in `REQUIRES` in `scripts/cultivation/breakthrough.gd`. Run `godot --headless --script tests/requirements.gd` to check it.
+
+How to gather qi:
+
 - **Meditate:** press **M** in the world. You gather 2 qi per second, and up to 16 where strong beasts live, such as Celestial Peak. Moving, casting or being hit ends it.
 - **Beat spirit beasts:** 5, 15, 40, 120, 350, 900, 2,500 or 6,000 qi, from Mortal to Ascension.
 
@@ -67,7 +83,7 @@ Run `godot --headless --script tests/spirit_travel.gd` to check the round trip f
 Press **B** from the map, cultivation screen or spiritual plane to pause and browse. In a shop, B still buys merchandise. The archive follows the 120 IDs and 14 schools in `docs/spell-names-v0.1.md`.
 
 - **Left / Right** selects a school. **Up / Down** or the mouse wheel selects a technique.
-- **Enter** learns the selected spell. **L** unlocks the full catalog for testing.
+- **Enter** learns the selected spell. **L** learns everything your realm allows.
 - **1–9** puts a learned spell on a quick key. An already equipped spell swaps places.
 - **R** restores the original three palms and keeps all learned spells.
 - **B / Esc** closes the archive. See SPELLS.md for casting.

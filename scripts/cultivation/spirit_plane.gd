@@ -125,6 +125,10 @@ func cast():
 	var row:Array=Book.DATA[id]
 	var effect:String=row[2]
 	var power:int=row[5]
+	if not book.allowed(id):
+		feedback="Needs "+Book.realm_name(id)
+		message_time=.9
+		return
 	if timers[id]>0 or qi<row[3] or (effect in ["fury","sacrifice"] and health<=1):
 		feedback="Recovering" if timers[id]>0 else ("Gather more qi" if qi<row[3] else "Requires two spirit points")
 		message_time=.36

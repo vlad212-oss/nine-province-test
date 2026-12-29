@@ -32,6 +32,7 @@ const NAMED:={
 
 class Zone:
 	var name:String
+	var kind:=""        # what sort of natural place, if it is one
 	var centre:Vector2
 	var radius:float
 	var species:Array
@@ -50,6 +51,9 @@ class Zone:
 		low=row[0]
 		high=row[1]
 		count=row[2]
+
+	func holds(spot:Vector3) -> bool:
+		return centre.distance_to(Vector2(spot.x,spot.z))<radius
 
 	func update(g,now:float,eye:Vector2,rng:RandomNumberGenerator):
 		var away:=centre.distance_to(eye)-radius
@@ -112,6 +116,7 @@ static func build(g) -> Array:
 		var province:int=g.Towns.PROVINCES.find_custom(func(row): return row[0]==place[2])
 		var row:Array=NAMED.get(place[0],KINDS[place[1]])
 		zones.append(Zone.new(place[0],Vector2(place[3].x,place[3].z),320,[province]+row.slice(3),row))
+		zones[-1].kind=place[1]
 	# Weak beasts outside every town, at the first gate with room for them.
 	var done:={}
 	for gate in g.gate_sites:
