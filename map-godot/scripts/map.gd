@@ -5,11 +5,7 @@ extends Node
 ## provinces, all 180 towns, rivers, roads, bridges, human-scale instanced
 ## houses and trees, free cam + switchable first-person player.
 ##
-## Self-contained single script (plus scripts/towns.gd data) so it can be
-## merged into the playground project later. Asset-pack textures are used
-## when present under res://assets/... and guarded with
-## ResourceLoader.exists, so the map also runs with fallback colours.
-##
+## Standalone map. Regional artwork lives under res://assets/.
 ## Rendering note: unlike the playground's 400x240 SubViewport, the map
 ## renders full-resolution — at 400x240 the 180 town labels are illegible.
 ## The chunky look is kept through nearest-filtered low-res textures,
@@ -66,11 +62,11 @@ var time := 0.0
 # Camera / player state
 var player_mode := false
 var cam_pos := Vector3(3300, 2600, 7600)   # high over Black Crane Port
-var player_pos := Vector3(211, 60, 3350)   # south of Greenstream
+var player_pos := Vector3(211, 60, 3141)   # south of Greenstream
 var player_vel_y := 0.0
 var on_ground := true
 var yaw := 0.0
-var pitch := -0.42
+var pitch := -0.62
 var fly_speed := 650.0
 var mouse_captured := false
 var dragging := false
@@ -99,7 +95,7 @@ func _build_scene() -> void:
 	add_child(world)
 	camera = Camera3D.new()
 	camera.fov = 70.0
-	camera.near = 0.5
+	camera.near = 0.15
 	camera.far = 42000.0
 	world.add_child(camera)
 	# Fixed world-direction sun: it never turns with the player.
@@ -111,17 +107,10 @@ func _build_scene() -> void:
 	world.add_child(sun)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
-	# Banded dusk sky, matching playground v0.2.13. No panorama image.
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.10, 0.14, 0.24)
-	sky_mat.sky_horizon_color = Color(0.42, 0.36, 0.34)
-	sky_mat.sky_curve = 0.14
-	sky_mat.sky_energy_multiplier = 0.85
-	sky_mat.ground_bottom_color = Color(0.08, 0.09, 0.10)
-	sky_mat.ground_horizon_color = Color(0.30, 0.27, 0.26)
-	sky_mat.ground_curve = 0.08
-	sky_mat.sun_angle_max = 12.0
-	sky_mat.sun_curve = 0.06
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = preload("res://assets/settlements/dusk.png")
+	sky_mat.filter = false
+	e.fog_sky_affect = .18
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	e.background_mode = Environment.BG_SKY
@@ -161,12 +150,6 @@ func _mat(colour: Color, emission := 0.0) -> StandardMaterial3D:
 		m.emission = colour
 		m.emission_energy_multiplier = emission
 	return m
-
-## Asset-pack texture if present, else null (fallback colour is used).
-func _asset_texture(path: String) -> Texture2D:
-	if ResourceLoader.exists(path):
-		return load(path) as Texture2D
-	return null
 
 # --------------------------------------------------------------- height ---
 
@@ -232,8 +215,8 @@ func _raw_height(x: float, z: float) -> float:
 	# Rivers carve a shallow channel.
 	var rd := _river_distance(x, z)
 	if rd < 110.0 and sea_t < 0.5:
-		var carve := smoothstep(110.0, 28.0, rd)
-		h = lerpf(h, minf(h, 11.0), carve * 0.92)
+		var carve := 1.0-smoothstep(28.0,110.0,rd)
+		h = lerpf(h, maxf(3.0,h-48.0), carve * 0.12)
 	return h
 
 func _prepare_towns() -> void:
@@ -249,8 +232,27 @@ func _prepare_towns() -> void:
 		town_bucket[cell].append(i)
 
 ## Ground height with town flattening (plazas and streets sit level).
+var surface_rows: Array = []
+
+# Interpolate on the same diagonal used by the visible mesh.
 func height_at(x: float, z: float) -> float:
+	var u := clampf((x/WORLD_W+.5)*GRID_X,0,GRID_X)
+	var v := clampf((z/WORLD_H+.5)*GRID_Z,0,GRID_Z)
+	var i := mini(floori(u),GRID_X-1)
+	var j := mini(floori(v),GRID_Z-1)
+	u -= i
+	v -= j
+	var a:float = surface_rows[j][i]
+	var b:float = surface_rows[j][i+1]
+	var c:float = surface_rows[j+1][i]
+	var d:float = surface_rows[j+1][i+1]
+	if u+v <= 1.0: return a+(b-a)*u+(c-a)*v
+	return d+(c-d)*(1-u)+(b-d)*(1-v)
+
+func _terrain_sample(x:float,z:float) -> float:
 	var h := _raw_height(x, z)
+	var closest := INF
+	var level := h
 	var cell := Vector2i(floori(x / 900.0), floori(z / 900.0))
 	for cx in range(cell.x - 1, cell.x + 2):
 		for cz in range(cell.y - 1, cell.y + 2):
@@ -259,21 +261,22 @@ func height_at(x: float, z: float) -> float:
 				continue
 			for i in town_bucket[key]:
 				var t: Array = Towns.TOWNS[i]
-				var r := float(TIER_FOOTPRINT[t[2]]) * 1.25
+				var r := float(TIER_FOOTPRINT[t[2]])*.50
 				var d := Vector2(x, z).distance_to(Vector2(float(t[4]), float(t[5])))
-				if d < r:
-					var blend := smoothstep(r, r * 0.45, d)
-					h = lerpf(h, float(town_height[i]), blend)
-	return h
+				if d-r < closest:
+					closest = d-r
+					level = town_height[i]
+	return lerpf(level,h,smoothstep(138.0,230.0,closest))
 
 # -------------------------------------------------------------- terrain ---
 
 func _terrain_colour(x: float, z: float, h: float, slope: float) -> Color:
 	var pw := _province_weights(x, z)
 	var weights: Array = pw[0]
-	var col := Color(0, 0, 0)
+	var col := Color(0, 0, 0, 0)
 	for i in Towns.PROVINCES.size():
 		col += (Towns.PROVINCES[i][3] as Color) * float(weights[i])
+	col = col.lerp(Towns.PROVINCES[pw[1]][3],.58)
 	# Ground grain so plains are not flat colour.
 	var grain := noise.get_noise_2d(x * 6.0, z * 6.0) * 0.06
 	col = col.lightened(grain)
@@ -293,7 +296,7 @@ func _build_terrain() -> void:
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
 	var indices := PackedInt32Array()
-	var heights: Array = []
+	var heights := surface_rows
 	var step_x := WORLD_W / float(GRID_X)
 	var step_z := WORLD_H / float(GRID_Z)
 	for gz in GRID_Z + 1:
@@ -301,7 +304,7 @@ func _build_terrain() -> void:
 		for gx in GRID_X + 1:
 			var x := -WORLD_W * 0.5 + gx * step_x
 			var z := -WORLD_H * 0.5 + gz * step_z
-			row.append(height_at(x, z))
+			row.append(_terrain_sample(x, z))
 		heights.append(row)
 	for gz in GRID_Z + 1:
 		for gx in GRID_X + 1:
@@ -320,7 +323,7 @@ func _build_terrain() -> void:
 			var b := a + 1
 			var c := a + GRID_X + 1
 			var d := c + 1
-			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+			indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -331,9 +334,8 @@ func _build_terrain() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 1.0
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/terrain.gdshader")
 	mi.material_override = m
 	world.add_child(mi)
 
@@ -365,7 +367,7 @@ func _road_pairs() -> Array:
 			if j == i:
 				continue
 			var o: Array = Towns.TOWNS[j]
-			if int(TIER_RANK[o[2]]) > int(TIER_RANK[t[2]]):
+			if int(TIER_RANK[o[2]]) >= int(TIER_RANK[t[2]]):
 				continue
 			var d := Vector2(float(t[4]), float(t[5])).distance_squared_to(Vector2(float(o[4]), float(o[5])))
 			if d < best_d:
@@ -387,7 +389,7 @@ func _road_pairs() -> Array:
 			var tq: Array = Towns.TOWNS[q]
 			return Vector2(float(ta[4]), float(ta[5])).distance_squared_to(Vector2(float(tp[4]), float(tp[5]))) \
 				< Vector2(float(ta[4]), float(ta[5])).distance_squared_to(Vector2(float(tq[4]), float(tq[5]))))
-		for k in range(1, mini(3, sorted.size())):
+		for k in range(1, mini(4, sorted.size())):
 			var b: int = sorted[k]
 			var key := "%d_%d" % [mini(a, b), maxi(a, b)]
 			if not seen.has(key):
@@ -395,236 +397,342 @@ func _road_pairs() -> Array:
 				pairs.append([a, b])
 	return pairs
 
-func _build_roads_and_bridges() -> void:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
-	var bridge_spots: Array = []   # [position, angle, deck_y]
-	for pair in _road_pairs():
-		var ta: Array = Towns.TOWNS[pair[0]]
-		var tb: Array = Towns.TOWNS[pair[1]]
-		var a := Vector2(float(ta[4]), float(ta[5]))
-		var b := Vector2(float(tb[4]), float(tb[5]))
-		var width := 8.0 if int(TIER_RANK[ta[2]]) <= 1 and int(TIER_RANK[tb[2]]) <= 1 else 5.0
-		var dir := (b - a).normalized()
-		var side := Vector2(-dir.y, dir.x) * width * 0.5
-		var steps := maxi(2, int(a.distance_to(b) / 130.0))
-		var base := verts.size()
-		var last_bridge_at := -1e9
-		for s in steps + 1:
-			var p := a.lerp(b, float(s) / float(steps))
-			var y := height_at(p.x, p.y) + 0.35
-			if _river_distance(p.x, p.y) < 85.0:
-				# Road rises onto the bridge deck instead of dipping in.
-				y = maxf(y, 15.0)
-				var along := a.distance_to(p)
-				if along - last_bridge_at > 300.0:
-					last_bridge_at = along
-					bridge_spots.append([Vector3(p.x, 15.0, p.y), atan2(dir.x, dir.y)])
-			verts.append(Vector3(p.x + side.x, y, p.y + side.y))
-			verts.append(Vector3(p.x - side.x, y, p.y - side.y))
-			normals.append(Vector3.UP)
-			normals.append(Vector3.UP)
-		for s in steps:
-			var i0 := base + s * 2
-			indices.append_array(PackedInt32Array([i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = _mat(Color(0.36, 0.27, 0.18))
-	world.add_child(mi)
-	_build_bridges(bridge_spots)
+var roads: Array = []
+var bridge_sites: Array = []
+var road_cells := {}
+var town_links := []
+var local_paths := []
 
-func _build_bridges(spots: Array) -> void:
-	# Simple arched deck (three slabs) + piers, snapped to road direction
-	# and deck height so road and bridge meet.
-	var deck_mesh := BoxMesh.new()
-	deck_mesh.size = Vector3(9, 1.2, 62)
-	var pier_mesh := CylinderMesh.new()
-	pier_mesh.top_radius = 2.2
-	pier_mesh.bottom_radius = 2.8
-	pier_mesh.height = 18.0
-	var wood := _mat(Color(0.38, 0.26, 0.16))
-	var stone := _mat(Color(0.45, 0.44, 0.42))
-	for spot in spots:
-		var pos: Vector3 = spot[0]
-		var angle: float = spot[1]
-		var root := Node3D.new()
-		root.position = pos
-		root.rotation.y = angle
-		world.add_child(root)
-		for k in 3:
-			var deck := MeshInstance3D.new()
-			deck.mesh = deck_mesh
-			deck.material_override = wood
-			var t := float(k - 1)
-			deck.position = Vector3(0, 1.6 - absf(t) * 1.5, t * 58.0)
-			deck.rotation.x = t * 0.045
-			root.add_child(deck)
-		for pz in [-52.0, 0.0, 52.0]:
-			var pier := MeshInstance3D.new()
-			pier.mesh = pier_mesh
-			pier.material_override = stone
-			pier.position = Vector3(0, -7.0, pz)
-			root.add_child(pier)
+func road_distance(p:Vector2) -> float:
+	var best := INF
+	var key := Vector2i(floori(p.x/128),floori(p.y/128))
+	for edge in road_cells.get(key,[]):
+		best = minf(best,p.distance_to(Geometry2D.get_closest_point_to_segment(p,edge[0],edge[1])))
+	return best
+
+# Clip each ribbon to the terrain grid. Every resulting triangle sits on
+# exactly one ground face, even when crossing a steep valley.
+func _ribbon(st:SurfaceTool, a:Vector2,b:Vector2,width:float,lift:float):
+	var tangent := (b-a).normalized()
+	var side := Vector2(-tangent.y,tangent.x)*width*.5
+	var grid := Vector2(WORLD_W/GRID_X,WORLD_H/GRID_Z)
+	var origin := Vector2(-WORLD_W,-WORLD_H)*.5
+	var steps := ceili(a.distance_to(b)/100)
+	for j in steps:
+		var p := a.lerp(b,float(j)/steps)
+		var q := a.lerp(b,float(j+1)/steps)
+		var strip := PackedVector2Array([p-side,q-side,q+side,p+side])
+		var low := ((p.min(q)-side.abs()-origin)/grid).floor()
+		var high := ((p.max(q)+side.abs()-origin)/grid).floor()
+		for x in range(maxi(0,int(low.x)),mini(GRID_X,int(high.x)+1)):
+			for z in range(maxi(0,int(low.y)),mini(GRID_Z,int(high.y)+1)):
+				var u := origin+Vector2(x,z)*grid
+				var v := u+Vector2(grid.x,0)
+				var w := u+Vector2(0,grid.y)
+				for tri in [PackedVector2Array([u,v,w]),PackedVector2Array([v,u+grid,w])]:
+					for poly in Geometry2D.intersect_polygons(strip,tri):
+						for i in range(1,poly.size()-1):
+							for point in [poly[0],poly[i],poly[i+1]]:
+								var pos:Vector2 = point
+								st.set_normal(Vector3.UP)
+								st.set_uv(Vector2((pos-a).dot(tangent)/5.0,(pos-a).dot(side.normalized())/5.0))
+								st.add_vertex(Vector3(pos.x,height_at(pos.x,pos.y)+lift,pos.y))
+
+func _build_roads_and_bridges():
+	var path := SurfaceTool.new()
+	var river := SurfaceTool.new()
+	var squares := SurfaceTool.new()
+	squares.begin(Mesh.PRIMITIVE_TRIANGLES)
+	path.begin(Mesh.PRIMITIVE_TRIANGLES)
+	river.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in RIVERS.size()-1:
+		for j in RIVERS[i].size()-1:
+			_ribbon(river,RIVERS[i][j],RIVERS[i][j+1],32.0,.085)
+	town_links = _road_pairs()
+	for pair in town_links:
+		var ta:Array = Towns.TOWNS[pair[0]]
+		var tb:Array = Towns.TOWNS[pair[1]]
+		var a := Vector2(ta[4],ta[5])
+		var b := Vector2(tb[4],tb[5])
+		var edge := [a,b]
+		roads.append(edge)
+		var steps := ceili(a.distance_to(b)/64)
+		for j in steps+1:
+			var p := a.lerp(b,float(j)/steps)
+			var key := Vector2i(floori(p.x/128),floori(p.y/128))
+			for dx in range(-1,2):
+				for dz in range(-1,2):
+					var cell := key+Vector2i(dx,dz)
+					if not road_cells.has(cell): road_cells[cell]=[]
+					var bucket:Array = road_cells[cell]
+					if bucket.is_empty() or bucket.back()!=edge: bucket.append(edge)
+		_ribbon(path,a,b,8.0 if ta[2] in ["main","big"] else 5.0,.16)
+		for i in RIVERS.size()-1:
+			for j in RIVERS[i].size()-1:
+				var hit = Geometry2D.segment_intersects_segment(a,b,RIVERS[i][j],RIVERS[i][j+1])
+				if hit!=null:
+					_bridge(hit,(b-a).normalized())
+	for t in Towns.TOWNS:
+		var center := Vector2(t[4],t[5])
+		var radius := float(TIER_FOOTPRINT[t[2]])*.50
+		_ribbon(squares,center-Vector2(22,0),center+Vector2(22,0),44,.19)
+		for axis in [Vector2.RIGHT,Vector2.DOWN]:
+			var span:Vector2 = axis*(radius+20)
+			_ribbon(path,center-span,center+span,5.0,.16)
+			local_paths.append([center-span,center+span])
+	for tool in [path,river,squares]:
+		var mi := MeshInstance3D.new()
+		mi.mesh=tool.commit()
+		var mat := _mat(Color.WHITE if tool!=river else Color("418994"))
+		if tool==path: mat.albedo_texture=preload("res://assets/ground/packed_earth.png")
+		if tool==squares: mat.albedo_texture=preload("res://assets/ground/stone.png")
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		mi.material_override=mat
+		world.add_child(mi)
+
+func _bridge(center:Vector2,dir:Vector2):
+	var side := Vector2(-dir.y,dir.x)
+	var levels := PackedFloat32Array()
+	for i in 13:
+		var pos := center+dir*(i-6)*5
+		levels.append(height_at(pos.x,pos.y)+.16+sin(PI*i/12.0)*2.6)
+	bridge_sites.append([center,dir,levels])
+	for j in 12:
+		var p := center+dir*(j-5.5)*5
+		var dy := levels[j+1]-levels[j]
+		var y := (levels[j]+levels[j+1])*.5
+		var basis := Basis(Vector3.UP,atan2(dir.x,dir.y))*Basis(Vector3.RIGHT,-atan2(dy,5))
+		var length := sqrt(25+dy*dy)
+		_add("deck",0,0,Transform3D(basis.scaled_local(Vector3(8.7,.55,length+.04)),Vector3(p.x,y-.275,p.y)))
+		for sign_value in [-1,1]:
+			var q:Vector2 = p+side*4.08*sign_value
+			_add("rail",0,0,Transform3D(basis.scaled_local(Vector3(.23,.22,length+.1)),Vector3(q.x,y+1.12,q.y)))
+			_add("pier",0,0,Transform3D(Basis.from_scale(Vector3(.42,6,.42)),Vector3(q.x,y-1.6,q.y)))
+
+func walk_height(x:float,z:float) -> float:
+	var p := Vector2(x,z)
+	var y := height_at(x,z)
+	var lift := .16 if road_distance(p)<2.6 else 0.0
+	var cell := Vector2i(floori(x/900),floori(z/900))
+	for dx in range(-1,2):
+		for dz in range(-1,2):
+			for i in town_bucket.get(cell+Vector2i(dx,dz),[]):
+				var t:Array = Towns.TOWNS[i]
+				var v := (p-Vector2(t[4],t[5])).abs()
+				if maxf(v.x,v.y)<22: lift=.19
+				elif minf(v.x,v.y)<2.5 and maxf(v.x,v.y)<TIER_FOOTPRINT[t[2]]*.5+20:
+					lift=maxf(lift,.16)
+	y+=lift
+	for bridge in bridge_sites:
+		var d:Vector2 = p-bridge[0]
+		var along := d.dot(bridge[1])
+		if absf(along)<30 and absf(d.cross(bridge[1]))<4.35:
+			var u := clampf(along/5+6,0,11.9999)
+			y=maxf(y,lerpf(bridge[2][int(u)],bridge[2][int(u)+1],u-floorf(u)))
+	return y
 
 # ---------------------------------------------------------------- towns ---
 
-func _multimesh(mesh: Mesh, material: Material, transforms: Array, colours: Array) -> void:
+func _multimesh(mesh: Mesh, material: Material, transforms: Array, colours: Array, cutoff := 0.0, start := 0.0) -> void:
 	if transforms.is_empty():
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
+	mm.use_colors = not colours.is_empty()
 	mm.mesh = mesh
 	mm.instance_count = transforms.size()
 	for i in transforms.size():
 		mm.set_instance_transform(i, transforms[i])
-		mm.set_instance_color(i, colours[i])
+		if mm.use_colors: mm.set_instance_color(i, colours[i])
 	if material is StandardMaterial3D:
 		# Per-instance colours only reach the shader as vertex colour.
 		(material as StandardMaterial3D).vertex_color_use_as_albedo = true
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = material
+	mmi.visibility_range_end = cutoff
+	mmi.visibility_range_begin = start
 	world.add_child(mmi)
 
-func _build_towns() -> void:
-	var body_transforms: Array = []
-	var body_colours: Array = []
-	var roof_transforms: Array = []
-	var roof_colours: Array = []
-	var lantern_transforms: Array = []
-	var lantern_colours: Array = []
-	var plaster := [Color(0.78, 0.72, 0.62), Color(0.72, 0.66, 0.56), Color(0.82, 0.76, 0.66), Color(0.66, 0.58, 0.48)]
-	var roofs := [Color(0.20, 0.26, 0.38), Color(0.45, 0.20, 0.16), Color(0.30, 0.30, 0.32)]
+const Regions = preload("res://assets/biomes/regions.gd")
+const Architecture = preload("res://scripts/architecture.gd")
+var batches := {}
+var lots := {}
+var house_counts := []
+var model_cache := {}
+
+func _add(kind:String,region:int,rank:int,tr:Transform3D):
+	var key := "%s_%d_%d" % [kind,region,rank]
+	if not batches.has(key): batches[key]=[]
+	batches[key].append(tr)
+
+func _flush():
+	var factory := Architecture.new()
+	for key in batches:
+		var parts := String(key).split("_")
+		var kind:String=parts[0]
+		if kind in ["deck","rail","pier","plaza"]:
+			var mat := _mat(Color.WHITE)
+			mat.albedo_texture = preload("res://assets/walls/dark_wood.png") if kind in ["rail","deck"] else preload("res://assets/ground/stone.png")
+			_multimesh(BoxMesh.new(),mat,batches[key],[])
+		else:
+			var mesh := factory.build(kind,int(parts[1]),int(parts[2]))
+			model_cache[key]=mesh
+			if kind not in ["house","inn","rampart","tower","gate","lamp","stall"]:
+				_multimesh(mesh,null,batches[key],[])
+				continue
+			var far_mesh := factory.build("far"+kind,int(parts[1]),int(parts[2])) if kind in ["house","inn","rampart","tower"] else null
+			# One distance decision per settlement, not per house or entire continent.
+			var groups := {}
+			for tr in batches[key]:
+				var cell := Vector2i(floori(tr.origin.x/800),floori(tr.origin.z/800))
+				if not groups.has(cell): groups[cell]=[]
+				groups[cell].append(tr)
+			for chunk in groups.values():
+				_multimesh(mesh,null,chunk,[],1250.0)
+				if far_mesh: _multimesh(far_mesh,null,chunk,[],0.0,1250.0)
+	factory.free()
+
+func free_lot(p:Vector2,spacing:float) -> bool:
+	var cell := Vector2i(floori(p.x/16),floori(p.y/16))
+	for i in range(-1,2):
+		for j in range(-1,2):
+			for other in lots.get(cell+Vector2i(i,j),[]):
+				if p.distance_to(other)<spacing: return false
+	if not lots.has(cell): lots[cell]=[]
+	lots[cell].append(p)
+	return true
+
+func _build_towns():
 	for ti in Towns.TOWNS.size():
-		var t: Array = Towns.TOWNS[ti]
-		var centre := Vector2(float(t[4]), float(t[5]))
-		var footprint := float(TIER_FOOTPRINT[t[2]])
+		var t:Array = Towns.TOWNS[ti]
+		var centre := Vector2(t[4],t[5])
+		var region := Regions.FOLDERS.find(String(t[1]).to_lower())
+		var rank:int = [2,2,1,0][TIER_RANK[t[2]]]
+		var radius := float(TIER_FOOTPRINT[t[2]])*.50
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(String(t[0]))
-		var placed := 0
-		var attempts := 0
-		while placed < int(TIER_HOUSES[t[2]]) and attempts < int(TIER_HOUSES[t[2]]) * 6:
-			attempts += 1
-			var ang := rng.randf() * TAU
-			var rad := footprint * sqrt(rng.randf())
-			if rad < 30.0:
-				continue  # plaza
-			var p := centre + Vector2(cos(ang), sin(ang)) * rad
-			# Snap loosely to street rows.
-			p.x = snappedf(p.x, 15.0) + rng.randf_range(-2.5, 2.5)
-			p.y = snappedf(p.y, 15.0) + rng.randf_range(-2.5, 2.5)
-			var y := height_at(p.x, p.y)
-			if y < 3.0:
+		var reserved := []
+		var count := 0
+		for attempt in int(TIER_HOUSES[t[2]])*24:
+			if count>=TIER_HOUSES[t[2]]: break
+			var cells := floori(radius/12.0)
+			var offset := Vector2(rng.randi_range(-cells,cells),rng.randi_range(-cells,cells))*12
+			if offset.length()>radius-8 or offset.length()<32 or absf(offset.x)<6 or absf(offset.y)<6: continue
+			var p := centre+offset
+			if road_distance(p)<9.8 or _river_distance(p.x,p.y)<23 or not free_lot(p,11.8): continue
+			var y := height_at(p.x,p.y)
+			var angle := atan2(-offset.x,-offset.y)
+			var basis := Basis(Vector3.UP,snappedf(angle,PI/2))*Basis.from_scale(Vector3.ONE*rng.randf_range(.89,1.08))
+			_add("inn" if rng.randf()<.23 else "house",0,0,Transform3D(basis,Vector3(p.x,y,p.y)))
+			count+=1
+		house_counts.append(count)
+		var landmark := centre+Vector2(-13,-12)
+		var best := -INF
+		for i in 12:
+			var p := centre+Vector2.from_angle(i*TAU/12)*15
+			var score := minf(road_distance(p),_river_distance(p.x,p.y)-16)
+			if score>best:
+				best=score
+				landmark=p
+		reserved.append(landmark)
+		var loc := Vector3(landmark.x,height_at(landmark.x,landmark.y)+.19,landmark.y)
+		if t[2]=="main":
+			_add("hall",0,0,Transform3D(Basis.IDENTITY,loc))
+		elif t[2]=="big":
+			_add("pagoda",0,0,Transform3D(Basis.IDENTITY,loc))
+		else:
+			_add("tower",region if rank==0 else 0,rank,Transform3D(Basis.IDENTITY,loc))
+		# Keep every road and water crossing open through the perimeter.
+		var n := 4*roundi(TAU*radius/48.0)
+		for j in n:
+			var dir := Vector2.from_angle(j*TAU/n)
+			var p := centre+dir*radius
+			var basis := Basis(Vector3.UP,atan2(dir.x,dir.y))
+			var spot := Vector3(p.x,height_at(p.x,p.y),p.y)
+			if _river_distance(p.x,p.y)<24: continue
+			if j % (n >> 2) == 0:
+				if road_distance(p)>10:
+					_add("gate",region if rank==0 else 0,rank,Transform3D(basis.scaled_local(Vector3(2.0,1,1)),spot))
 				continue
-			var rot := (0.0 if rng.randf() < 0.5 else PI * 0.5) + rng.randf_range(-0.08, 0.08)
-			var scale := rng.randf_range(0.85, 1.35)
-			var two_storey := rng.randf() < 0.22
-			var body_h := 7.6 if two_storey else 4.6
-			var basis := Basis(Vector3.UP, rot).scaled(Vector3(scale, 1.0, scale))
-			body_transforms.append(Transform3D(basis, Vector3(p.x, y + body_h * 0.5, p.y)))
-			body_colours.append(plaster[rng.randi() % plaster.size()])
-			roof_transforms.append(Transform3D(basis, Vector3(p.x, y + body_h + 1.25, p.y)))
-			roof_colours.append(roofs[rng.randi() % roofs.size()])
-			placed += 1
-		# Lanterns: plaza ring + a main-street line. Emissive points; the
-		# light pool puts real lights on the nearest few.
-		var lantern_count := 14 if t[2] == "main" else 10 if t[2] == "big" else 7 if t[2] == "medium" else 5
-		for li in lantern_count:
-			var ang2 := TAU * float(li) / float(lantern_count)
-			var lp := centre + Vector2(cos(ang2), sin(ang2)) * footprint * 0.45
-			var ly := height_at(lp.x, lp.y) + 3.6
-			var pos := Vector3(lp.x, ly, lp.y)
-			lantern_points.append(pos)
-			lantern_transforms.append(Transform3D(Basis.IDENTITY, pos))
-			lantern_colours.append(Color(1.0, 0.72, 0.38))
-	var body_mesh := BoxMesh.new()
-	body_mesh.size = Vector3(6.4, 1.0, 5.4)  # height scaled per instance below
-	# Body height varies by storeys, so bake it into the transform instead:
-	# rebuild transforms with Y scale. (Done by scaling basis Y here.)
-	for i in body_transforms.size():
-		var tr: Transform3D = body_transforms[i]
-		var h := 7.6 if tr.origin.y - height_at(tr.origin.x, tr.origin.z) > 3.0 else 4.6
-		tr.basis = tr.basis.scaled(Vector3(1.0, h, 1.0))
-		body_transforms[i] = tr
-	var body_mat := _mat(Color.WHITE)
-	var plaster_tex := _asset_texture("res://assets/walls/plaster_wall.png")
-	if plaster_tex != null:
-		body_mat.albedo_texture = plaster_tex
-	_multimesh(body_mesh, body_mat, body_transforms, body_colours)
-	var roof_mesh := PrismMesh.new()
-	roof_mesh.size = Vector3(7.4, 2.6, 6.2)
-	roof_mesh.left_to_right = 0.5
-	var roof_mat := _mat(Color.WHITE)
-	var roof_tex := _asset_texture("res://assets/roofs/red_roof_surface.png")
-	if roof_tex != null:
-		roof_mat.albedo_texture = roof_tex
-	_multimesh(roof_mesh, roof_mat, roof_transforms, roof_colours)
-	var lantern_mesh := SphereMesh.new()
-	lantern_mesh.radius = 0.42
-	lantern_mesh.height = 0.84
-	_multimesh(lantern_mesh, _mat(Color(1.0, 0.72, 0.38), 2.4), lantern_transforms, lantern_colours)
+			if road_distance(p)<11: continue
+			if (j+2)%(n >> 2)==0:
+				_add("tower",region if rank==0 else 0,rank,Transform3D(basis,spot))
+			_add("rampart",region if rank==0 else 0,rank,Transform3D(basis.scaled_local(Vector3((TAU*radius/n+.12)/12,1,1)),spot))
+		for side in [-1,1]:
+			for row in [-1,1]:
+				var stall_pos := centre+Vector2(side*17,row*8)
+				if stall_pos.distance_to(landmark)<7 or road_distance(stall_pos)<7 or _river_distance(stall_pos.x,stall_pos.y)<20: continue
+				reserved.append(stall_pos)
+				_add("stall",0,0,Transform3D(Basis(Vector3.UP,-side*PI/2),Vector3(stall_pos.x,height_at(stall_pos.x,stall_pos.y)+.2,stall_pos.y)))
+		var lights:int = [14,10,7,5][TIER_RANK[t[2]]]
+		for li in lights:
+			var p := centre+Vector2.from_angle(TAU*(li+.36)/lights)*20
+			if minf(absf(p.x-centre.x),absf(p.y-centre.y))<3 or road_distance(p)<4.5 or _river_distance(p.x,p.y)<18: continue
+			var occupied := false
+			for site in reserved:
+				if p.distance_to(site)<4.8: occupied=true
+			if occupied: continue
+			var base := Vector3(p.x,height_at(p.x,p.y)+.19,p.y)
+			lantern_points.append(base+Vector3(.58,2.60,0))
+			_add("lamp",0,0,Transform3D(Basis.IDENTITY,base))
+	_flush()
 
-func _build_trees() -> void:
-	var transforms: Array = []
-	var colours: Array = []
+var tree_count := 0
+
+func _build_trees():
+	var groups := {}
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 777
-	var attempts := 0
-	while transforms.size() < 9000 and attempts < 60000:
-		attempts += 1
-		var x := rng.randf_range(-WORLD_W * 0.5, WORLD_W * 0.5)
-		var z := rng.randf_range(-WORLD_H * 0.5, WORLD_H * 0.5)
-		var pw := _province_weights(x, z)
-		var province: String = Towns.PROVINCES[int(pw[1])][0]
-		var density := {"Cangjiang": 0.95, "Nanling": 1.0, "Xuebei": 0.9, "Donghai": 0.55,
-			"Zhongzhou": 0.35, "Xichuan": 0.5, "Hedong": 0.4, "Beiyuan": 0.18, "Xisha": 0.04}[province]
-		if rng.randf() > float(density):
-			continue
-		var y := height_at(x, z)
-		if y < 3.0 or y > 760.0:
-			continue
-		if _river_distance(x, z) < 70.0:
-			continue
+	rng.seed=777
+	for attempt in 60000:
+		if tree_count>=9000: break
+		var x := rng.randf_range(-WORLD_W*.5,WORLD_W*.5)
+		var z := rng.randf_range(-WORLD_H*.5,WORLD_H*.5)
+		var region:int = _province_weights(x,z)[1]
+		var density:float = [.35,.95,.55,1.0,.5,.04,.18,.9,.4][region]
+		if rng.randf()>density: continue
+		var y := height_at(x,z)
+		if y<3 or y>850 or _river_distance(x,z)<22 or road_distance(Vector2(x,z))<7: continue
 		var near_town := false
-		var cell := Vector2i(floori(x / 900.0), floori(z / 900.0))
-		for cx in range(cell.x - 1, cell.x + 2):
-			for cz in range(cell.y - 1, cell.y + 2):
-				var key := Vector2i(cx, cz)
-				if town_bucket.has(key):
-					for i in town_bucket[key]:
-						var t: Array = Towns.TOWNS[i]
-						if Vector2(x, z).distance_to(Vector2(float(t[4]), float(t[5]))) < float(TIER_FOOTPRINT[t[2]]) + 50.0:
-							near_town = true
-		if near_town:
-			continue
-		var s := rng.randf_range(0.8, 1.6)
-		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.5), s))
-		transforms.append(Transform3D(basis, Vector3(x, y + 4.0 * basis.y.y, z)))
-		var col := Color(0.16, 0.34, 0.18).lightened(rng.randf_range(-0.05, 0.10))
-		if province == "Xuebei":
-			col = col.lerp(Color(0.75, 0.82, 0.85), 0.45)
-		elif province == "Xisha":
-			col = Color(0.35, 0.48, 0.22)
-		colours.append(col)
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.15
-	cone.bottom_radius = 2.3
-	cone.height = 8.0
-	cone.radial_segments = 7
-	var tree_mat := _mat(Color.WHITE)
-	var tree_tex := _asset_texture("res://assets/nature/pine_tree.png")
-	if tree_tex != null:
-		tree_mat.albedo_texture = tree_tex
-	_multimesh(cone, tree_mat, transforms, colours)
+		var cell := Vector2i(floori(x/900),floori(z/900))
+		for dx in range(-1,2):
+			for dz in range(-1,2):
+				for index in town_bucket.get(cell+Vector2i(dx,dz),[]):
+					var town:Array = Towns.TOWNS[index]
+					if Vector2(x,z).distance_to(Vector2(town[4],town[5])) < TIER_FOOTPRINT[town[2]]*.5+10:
+						near_town=true
+		if near_town: continue
+		var height := rng.randf_range(5.2,12.0)
+		var tex := Regions.path(region,"tree_a" if rng.randf()<.62 else "tree_b")
+		if not groups.has(tex): groups[tex]=[]
+		groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*height),Vector3(x,y+height*.48,z)))
+		tree_count+=1
+	# Vernacular planting at street scale, including the player's first approach.
+	for town in Towns.TOWNS:
+		var region := Regions.FOLDERS.find(String(town[1]).to_lower())
+		var centre := Vector2(town[4],town[5])
+		var radius := float(TIER_FOOTPRINT[town[2]])*.5
+		for j in 36:
+			var p := centre + Vector2.from_angle(j*TAU/36+.08)*(radius+rng.randf_range(10,38))
+			if minf(absf(p.x-centre.x),absf(p.y-centre.y))<5 or road_distance(p)<7 or _river_distance(p.x,p.y)<21: continue
+			var tall := j%3==0
+			var file := ("tree_a" if j%2==0 else "tree_b") if tall else "tuft"
+			var tex := Regions.path(region,file)
+			if not groups.has(tex): groups[tex]=[]
+			var h := rng.randf_range(5.2,8.0) if tall else rng.randf_range(.55,1.0)
+			groups[tex].append(Transform3D(Basis.from_scale(Vector3.ONE*h),Vector3(p.x,height_at(p.x,p.y)+h*.48,p.y)))
+			if tall: tree_count+=1
+	for tex in groups:
+		var mesh := QuadMesh.new()
+		mesh.size=Vector2(1.5 if "tuft" in tex else .89,1)
+		var mat := _mat(Color.WHITE)
+		mat.albedo_texture=load("res://assets/"+tex)
+		mat.billboard_mode=BaseMaterial3D.BILLBOARD_FIXED_Y
+		mat.billboard_keep_scale=true
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.alpha_scissor_threshold=.5
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		_multimesh(mesh,mat,groups[tex],[])
 
 func _build_labels() -> void:
 	for ti in Towns.TOWNS.size():
@@ -637,7 +745,7 @@ func _build_labels() -> void:
 		label.modulate = Color(0.98, 0.90, 0.74)
 		label.outline_size = 10
 		label.outline_modulate = Color(0.08, 0.07, 0.06, 0.9)
-		label.position = Vector3(float(t[4]), float(town_height[ti]) + (95.0 if t[2] == "main" else 65.0), float(t[5]))
+		label.position = Vector3(float(t[4]), height_at(t[4],t[5]) + (95.0 if t[2] == "main" else 65.0), float(t[5]))
 		label.visibility_range_end = float(TIER_LABEL_RANGE[t[2]])
 		label.visibility_range_end_margin = 900.0
 		label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -747,6 +855,8 @@ func _toggle_mode() -> void:
 		# otherwise return to the last player spot (Greenstream first time).
 		if cam_pos.y - height_at(cam_pos.x, cam_pos.z) < 900.0:
 			player_pos = Vector3(cam_pos.x, height_at(cam_pos.x, cam_pos.z) + 2.0, cam_pos.z)
+		player_pos.y = walk_height(player_pos.x,player_pos.z)
+		pitch = -0.08
 		player_vel_y = 0.0
 		pitch = clampf(pitch, -1.2, 1.2)
 	else:
@@ -828,7 +938,7 @@ func _step_player(delta: float) -> void:
 		player_pos += move.normalized() * speed * delta
 	player_pos.x = clampf(player_pos.x, -WORLD_W * 0.5, WORLD_W * 0.5)
 	player_pos.z = clampf(player_pos.z, -WORLD_H * 0.5, WORLD_H * 0.5)
-	var ground := height_at(player_pos.x, player_pos.z)
+	var ground := walk_height(player_pos.x, player_pos.z)
 	if on_ground and _key(KEY_SPACE):
 		player_vel_y = 5.2
 		on_ground = false
