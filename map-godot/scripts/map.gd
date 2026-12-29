@@ -49,6 +49,8 @@ const RIVERS := [
 ]
 
 var market=preload("res://scripts/market.gd").new()
+var population:=preload("res://scripts/townsfolk.gd").new()
+var street_obstacles:=[]
 var world: Node3D
 var camera: Camera3D
 var hud_label: Label
@@ -99,6 +101,7 @@ func _ready() -> void:
 	_build_sea()
 	_build_roads_and_bridges()
 	_build_towns()
+	world.add_child(population)
 	_build_trees()
 	_build_labels()
 	_build_hud()
@@ -904,6 +907,7 @@ func _build_towns():
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(String(t[0]))
 		var reserved := []
+		street_obstacles.append(reserved)
 		var buildings:=[]
 		var count := 0
 		for attempt in int(TIER_HOUSES[t[2]])*24:
@@ -988,6 +992,7 @@ func _build_towns():
 			for site in reserved:
 				if p.distance_to(site)<4.8: occupied=true
 			if occupied: continue
+			reserved.append(p)
 			var base := Vector3(p.x,height_at(p.x,p.y)+.19,p.y)
 			lantern_points.append(base+Vector3(.58,2.60,0))
 			_add("lamp",0,0,Transform3D(Basis.IDENTITY,base))
@@ -1234,6 +1239,7 @@ func _process(delta: float) -> void:
 	else:
 		_step_free_cam(delta)
 	_update_camera(delta)
+	population.tick(self,delta)
 	fps_timer += delta
 	if fps_timer >= 0.5:
 		fps_timer = 0.0
