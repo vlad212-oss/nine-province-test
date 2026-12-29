@@ -32,7 +32,7 @@ const PROVINCE_AMP := {
 
 # Rivers as world-space polylines (x east, z south). Xisha's is a dry bed.
 const RIVERS := [
-	[Vector2(-900, 1700), Vector2(700, 2550), Vector2(2200, 3300), Vector2(3650, 4050), Vector2(5700, 4750), Vector2(8300, 4300), Vector2(11200, 3900)], # Azure River
+	[Vector2(-900, 1700), Vector2(-600, 3000), Vector2(300, 3560), Vector2(1250, 3400), Vector2(2250, 3870), Vector2(3650, 4050), Vector2(5700, 4750), Vector2(8300, 4300), Vector2(11200, 3900)], # Azure River
 	[Vector2(-600, -4300), Vector2(-50, -2650), Vector2(600, -1200), Vector2(1450, 250), Vector2(2250, 1650)], # Yellow Silt River
 	[Vector2(6700, 500), Vector2(8200, 1350), Vector2(9750, 2200), Vector2(12000, 3050)], # Donghai river to the sea
 	[Vector2(-2700, 3700), Vector2(-1810, 5150), Vector2(-1450, 6950), Vector2(-650, 8900)], # Nanling river
@@ -208,10 +208,25 @@ func _gauss(x: float, z: float, cx: float, cz: float, sigma: float, amp: float) 
 var channels:Array=[]
 var river_cells:Dictionary={}
 
+# Lets the Azure River change course without moving the bends of the others.
+const OTHER_RIVERS_STATE := 1867404633163452605
+
+## Bends a channel around a town square it would otherwise run through.
+func _avoid_squares(p:Vector2) -> Vector2:
+	for t in Towns.TOWNS:
+		if t[0] not in RIVERSIDE_TOWNS: continue
+		var centre:=Vector2(t[4],t[5])
+		var distance:=p.distance_to(centre)
+		if distance>0 and distance<190: return centre+(p-centre)/distance*lerpf(66,190,distance/190)
+	return p
+
+const RIVERSIDE_TOWNS := ["Horse Fort","Pinecrown City"]
+
 func _trace_rivers():
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=9615
 	for route in RIVERS.slice(0,-1):
+		if route==RIVERS[1]: rng.state=OTHER_RIVERS_STATE
 		var knots:=PackedVector2Array([route[0]])
 		var direction:=1.0
 		for j in route.size()-1:
@@ -231,6 +246,7 @@ func _trace_rivers():
 			var n:=ceili(a.distance_to(b)/40)
 			for k in range(1,n+1):
 				var point:=a.cubic_interpolate(b,knots[maxi(j-1,0)],knots[mini(j+2,knots.size()-1)],float(k)/n)
+				point=_avoid_squares(point)
 				var prev:=line[-1]
 				line.append(point)
 				var low:=((prev.min(point)-Vector2.ONE*150)/256).floor()
@@ -248,6 +264,112 @@ func _river_distance(x:float,z:float) -> float:
 	for segment in river_cells.get(Vector2i(floori(x/256),floori(z/256)),[]):
 		best=minf(best,p.distance_to(Geometry2D.get_closest_point_to_segment(p,segment[0],segment[1])))
 	return best
+
+# Water level per channel point. It only ever falls towards the mouth.
+const VALLEY_REACH := 560.0   # metres from the water that a valley can shape
+const BANK := 70.0            # flat river bed; wider than half a terrain cell
+var water_levels:Array=[]
+var valley_cells:Dictionary={}
+
+func _level_rivers():
+	for i in channels.size():
+		var line:PackedVector2Array=channels[i]
+		var ground:=PackedFloat32Array()
+		for p in line: ground.append(_natural_height(p.x,p.y))
+		# Flow in whichever direction needs the shallower valley.
+		var down:=_running_low(ground,false)
+		var up:=_running_low(ground,true)
+		var cut_down:=0.0
+		var cut_up:=0.0
+		for j in ground.size():
+			cut_down=maxf(cut_down,ground[j]-down[j])
+			cut_up=maxf(cut_up,ground[j]-up[j])
+		var level:=down if cut_down<=cut_up else up
+		# Water lies still while it passes a town, so the streets can be level.
+		for t in Towns.TOWNS:
+			var inside:=[]
+			for j in line.size():
+				if line[j].distance_to(Vector2(t[4],t[5]))<float(TIER_FOOTPRINT[t[2]])*.5+110: inside.append(j)
+			if inside.is_empty(): continue
+			var still:=INF
+			for j in inside: still=minf(still,level[j])
+			for j in inside: level[j]=still
+			# Keep falling: nothing downstream may be higher.
+			level=_running_low(level,cut_down>cut_up)
+		# A tributary meets the main river at the main river's level.
+		var last:=level.size()-1
+		for main in i:
+			for end in [0,last]:
+				for j in channels[main].size():
+					if channels[main][j].distance_to(line[end])>1: continue
+					var meet:float=water_levels[main][j]
+					for k in level.size():
+						level[k]=maxf(level[k],meet)
+						var away:=absf(k-end)*40.0
+						level[k]=minf(level[k],meet+away*.25)
+		water_levels.append(level)
+		for j in last:
+			var a:=line[j]
+			var b:=line[j+1]
+			var low:=((a.min(b)-Vector2.ONE*VALLEY_REACH)/256).floor()
+			var high:=((a.max(b)+Vector2.ONE*VALLEY_REACH)/256).floor()
+			for x in range(int(low.x),int(high.x)+1):
+				for z in range(int(low.y),int(high.y)+1):
+					var cell:=Vector2i(x,z)
+					if not valley_cells.has(cell): valley_cells[cell]=[]
+					valley_cells[cell].append([a,b,level[j],level[j+1]])
+
+func _running_low(ground:PackedFloat32Array,reverse:bool) -> PackedFloat32Array:
+	var level:=ground.duplicate()
+	var last:=level.size()-1
+	for j in range(1,level.size()):
+		if reverse: level[last-j]=minf(level[last-j],level[last-j+1])
+		else: level[j]=minf(level[j],level[j-1])
+	return level
+
+## Distance to the nearest water, its level, and the valley ceiling here.
+func _valley(x:float,z:float) -> Vector3:
+	var p:=Vector2(x,z)
+	var best:=Vector3(INF,0,INF)
+	for s in valley_cells.get(Vector2i(floori(x/256),floori(z/256)),[]):
+		var a:Vector2=s[0]
+		var ab:Vector2=s[1]-a
+		var t:=clampf((p-a).dot(ab)/maxf(ab.length_squared(),.001),0,1)
+		var distance:=p.distance_to(a+ab*t)
+		var level:=lerpf(s[2],s[3],t)
+		if distance<best.x:
+			best.x=distance
+			best.y=level
+		best.z=minf(best.z,level+maxf(0,distance-BANK)*.75)
+	return best
+
+## Cuts a level bed with sloping valley sides into the natural ground.
+func _river_shape(x:float,z:float,h:float) -> float:
+	var v:=_valley(x,z)
+	if v.x==INF: return h
+	h=lerpf(minf(h,v.z),h,smoothstep(VALLEY_REACH*.75,VALLEY_REACH,v.x))
+	return lerpf(v.y,h,smoothstep(BANK,BANK*2.4,v.x))
+
+## Ground before rivers and settlements are cut into it.
+func _natural_height(x:float,z:float) -> float:
+	var base:=_raw_height(x,z)
+	var h:=_lake_terrain(x,z,_frontier(x,z,base))
+	var clear:=INF
+	var cell:=Vector2i(floori(x/900.0),floori(z/900.0))
+	for cx in range(cell.x-1,cell.x+2):
+		for cz in range(cell.y-1,cell.y+2):
+			for i in town_bucket.get(Vector2i(cx,cz),[]):
+				var t:Array=Towns.TOWNS[i]
+				clear=minf(clear,Vector2(x,z).distance_to(Vector2(t[4],t[5]))-float(TIER_FOOTPRINT[t[2]])*.5)
+	return lerpf(base,h,smoothstep(230,730,clear))
+
+## Level for a flattened site. By a river it sits just above the water, so
+## the river never has to climb onto the site.
+func _site_level(x:float,z:float,reach:float) -> float:
+	var h:=_river_shape(x,z,_natural_height(x,z))
+	var v:=_valley(x,z)
+	if v.x<reach: h=lerpf(v.y+3.0,h,smoothstep(reach-130,reach,v.x))
+	return maxf(h,5.0)
 
 func _raw_height(x: float, z: float) -> float:
 	var pw := _province_weights(x, z)
@@ -275,11 +397,6 @@ func _raw_height(x: float, z: float) -> float:
 	# Eastern Sea: land falls away east of Donghai.
 	var sea_t := smoothstep(10200.0, 11900.0, x)
 	h = lerpf(h, -34.0, sea_t)
-	# Rivers carve a shallow channel.
-	var rd := _river_distance(x, z)
-	if rd < 110.0 and sea_t < 0.5:
-		var carve := 1.0-smoothstep(28.0,110.0,rd)
-		h = lerpf(h, maxf(3.0,h-48.0), carve * 0.12)
 	return h
 
 func _prepare_towns() -> void:
@@ -287,15 +404,19 @@ func _prepare_towns() -> void:
 	town_bucket.clear()
 	for i in Towns.TOWNS.size():
 		var t: Array = Towns.TOWNS[i]
-		var h := maxf(_raw_height(float(t[4]), float(t[5])), 5.0)
-		town_height.append(h)
 		var cell := Vector2i(floori(float(t[4]) / 900.0), floori(float(t[5]) / 900.0))
 		if not town_bucket.has(cell):
 			town_bucket[cell] = []
 		town_bucket[cell].append(i)
+	_level_rivers()
+	for t in Towns.TOWNS:
+		town_height.append(_site_level(t[4],t[5],float(TIER_FOOTPRINT[t[2]])*.5+240))
+	for station in WAYSTATIONS:
+		station_height.append(_site_level(station[0].x,station[0].y,300))
 
 ## Ground height with town flattening (plazas and streets sit level).
 var surface_rows: Array = []
+var station_height: Array = []
 
 # Interpolate on the same diagonal used by the visible mesh.
 func height_at(x: float, z: float) -> float:
@@ -443,8 +564,7 @@ func _build_lakes():
 		world.add_child(label)
 
 func _terrain_sample(x:float,z:float) -> float:
-	var base := _raw_height(x,z)
-	var h := _lake_terrain(x,z,_frontier(x,z,base))
+	var h := _river_shape(x,z,_natural_height(x,z))
 	var closest := INF
 	var level := h
 	var cell := Vector2i(floori(x / 900.0), floori(z / 900.0))
@@ -460,13 +580,21 @@ func _terrain_sample(x:float,z:float) -> float:
 				if d-r < closest:
 					closest = d-r
 					level = town_height[i]
-	h = lerpf(base,h,smoothstep(230,730,closest))
-	for station in WAYSTATIONS:
-		var c:Vector2=station[0]
+	for k in WAYSTATIONS.size():
+		var c:Vector2=WAYSTATIONS[k][0]
 		var distance:=Vector2(x,z).distance_to(c)
 		if distance<395:
-			h=lerpf(_raw_height(c.x,c.y),h,smoothstep(172,395,distance))
-	return lerpf(level,h,smoothstep(138.0,355.0,closest))
+			h=lerpf(station_height[k],h,smoothstep(172,395,distance))
+	h = lerpf(level,h,smoothstep(138.0,355.0,closest))
+	# Settlements flatten their surroundings, so cut the river back in: a full
+	# valley outside the walls, and a narrow bed below the streets inside.
+	var v := _valley(x,z)
+	if v.x==INF: return h
+	var narrow := lerpf(v.y,h,smoothstep(30.0,80.0,v.x))
+	var bed := lerpf(narrow,_river_shape(x,z,h),smoothstep(75.0,120.0,closest))
+	for station in WAYSTATIONS:
+		bed=lerpf(h,bed,smoothstep(172,260,Vector2(x,z).distance_to(station[0])))
+	return bed
 
 # -------------------------------------------------------------- terrain ---
 
@@ -520,7 +648,7 @@ func _build_terrain() -> void:
 			var z := -WORLD_H * 0.5 + (gz-MARGIN) * step_z
 			if gx<MARGIN or gz<MARGIN or gx>GRID_X+MARGIN or gz>GRID_Z+MARGIN:
 				var base := _raw_height(x,z) if maxf(absf(x)-WORLD_W*.5,absf(z)-WORLD_H*.5)<1700 else 0.0
-				row.append(_lake_terrain(x,z,_frontier(x,z,base)))
+				row.append(_river_shape(x,z,_lake_terrain(x,z,_frontier(x,z,base))))
 			else:
 				row.append(_terrain_sample(x,z))
 		if gz>=MARGIN and gz<=GRID_Z+MARGIN:

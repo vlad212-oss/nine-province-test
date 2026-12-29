@@ -160,8 +160,20 @@ func run():
 			highest=maxf(highest,v.y)
 	if not is_finite(lowest) or lowest<500 or highest>1550: failed=true
 	print("Outer range ",lowest," to ",highest," m")
-	for t in g.Towns.TOWNS:
-		if absf(g.height_at(t[4],t[5])-maxf(5,g._raw_height(t[4],t[5])))>.01: failed=true
+	# Rivers fall towards the mouth. The coarse terrain grid allows small ripples.
+	for i in g.channels.size():
+		var line:PackedVector2Array=g.channels[i]
+		var downhill:bool=g.water_levels[i][0]>=g.water_levels[i][-1]
+		var low:=INF
+		var climb:=0.0
+		for j in line.size():
+			var p:=line[j if downhill else line.size()-1-j]
+			var y:float=g.height_at(p.x,p.y)
+			low=minf(low,y)
+			climb=maxf(climb,y-low)
+		if climb>12:
+			print("River ",i," climbs ",climb," m")
+			failed=true
 	for lake in g.LAKES:
 		var c:Vector2=lake[0]
 		var margin:=INF
