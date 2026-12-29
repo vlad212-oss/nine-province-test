@@ -14,7 +14,10 @@ const VIEW_H := 240
 const WIN_W := 1200
 const WIN_H := 720
 const SCALE := 3.0
+const ENTER_HINT := "Press any key or click to enter Greenstream."
 const A := "res://assets/"
+const PLAYER_RADIUS := 0.4
+const CHARACTER_RADIUS := 0.5
 
 var world: Node3D
 var camera: Camera3D
@@ -60,6 +63,7 @@ func _ready() -> void:
 	_build_viewport()
 	_build_world()
 	_build_town()
+	_build_nature()
 	_build_characters()
 	_build_title()
 	_build_overlay()
@@ -218,6 +222,13 @@ func _sprite(parent: Node3D, path: String, pos: Vector3, height: float,
 		_circle_collider(pos.x, pos.z, collide_radius)
 	return s
 
+## True if a point is inside a building/stall or closer to it than margin.
+func _near_building(x: float, z: float, margin: float) -> bool:
+	for box in colliders:
+		if (box as AABB).grow(margin).has_point(Vector3(x, 0.5, z)):
+			return true
+	return false
+
 func _collider(x: float, z: float, w: float, d: float, h := 4.0) -> void:
 	colliders.append(AABB(Vector3(x - w * 0.5, 0, z - d * 0.5), Vector3(w, h, d)))
 
@@ -322,7 +333,9 @@ func _build_world() -> void:
 	# Straight stone kerbs so road edges never stair-step.
 	var kerb_mat := _asset_mat("ground/stone.png", Vector2(30, 1))
 	for sx in [-2.9, 2.9]:
-		_box(world, Vector3(sx, 0.07, 25), Vector3(0.3, 0.14, 150), kerb_mat)
+		# Split at the square, so they don't cut across the crossroads.
+		_box(world, Vector3(sx, 0.07, -28), Vector3(0.3, 0.14, 44), kerb_mat)
+		_box(world, Vector3(sx, 0.07, 53.5), Vector3(0.3, 0.14, 93), kerb_mat)
 	# Field patches either side of the road beyond the gate.
 	var field_cols := [Color(0.30, 0.34, 0.16), Color(0.38, 0.34, 0.18),
 		Color(0.24, 0.30, 0.15), Color(0.42, 0.36, 0.20)]
@@ -350,8 +363,6 @@ func _build_world() -> void:
 	square.mesh = p3
 	square.position = Vector3(0, 0.06, 0.5)
 	world.add_child(square)
-	var tree_kinds := ["nature/pine_tree.png", "nature/broadleaf_tree.png",
-		"nature/pine_tree.png", "nature/cherry_blossom_tree.png"]
 	# distant mountains (cones) ringing the horizon
 	var mmat := _mat(Color(0.24, 0.30, 0.36))
 	var smat := _mat(Color(0.62, 0.66, 0.72))
@@ -364,9 +375,15 @@ func _build_world() -> void:
 		var p := Vector3(sin(ang) * dist, h * 0.5 - 1.0, cos(ang) * dist)
 		_cone(world, p, rng.randf_range(16.0, 26.0), h, mmat)
 		_cone(world, p + Vector3(0, h * 0.38, 0), 5.0, h * 0.28, smat)
+## Trees, bushes and rocks. Runs after _build_town so it can keep clear of houses.
+func _build_nature() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var tree_kinds := ["nature/pine_tree.png", "nature/broadleaf_tree.png",
+		"nature/pine_tree.png", "nature/cherry_blossom_tree.png"]
 	# Distant tree lines flanking the road to the horizon.
 	for i in 16:
-		var tz := 34.0 + float(i) * 4.5
+		var tz := 36.0 + float(i) * 4.5
 		_sprite(world, tree_kinds[i % tree_kinds.size()],
 			Vector3(-7.5 - float(i % 3) * 2.0, 0, tz), 6.0, i % 2 == 0)
 		_sprite(world, tree_kinds[(i + 1) % tree_kinds.size()],
@@ -379,6 +396,8 @@ func _build_world() -> void:
 			continue
 		if absf(x) < 27.0 and absf(z) < 25.0 and rng.randf() < 0.68:
 			continue
+		if _near_building(x, z, 2.5):
+			continue
 		_sprite(world, tree_kinds[i % tree_kinds.size()], Vector3(x, 0, z),
 			rng.randf_range(5.0, 7.0), i % 2 == 0, 0.45)
 	for spot in [Vector3(-21, 0, -20), Vector3(21, 0, -18), Vector3(-23, 0, 11),
@@ -387,13 +406,15 @@ func _build_world() -> void:
 			_sprite(world, "nature/bamboo.png",
 				spot + Vector3(rng.randf_range(-1.2, 1.2), 0, rng.randf_range(-1.2, 1.2)),
 				rng.randf_range(4.0, 5.2), j % 2 == 0, 0.30)
-	for spot in [Vector3(-6.2, 0, 20), Vector3(6.2, 0, 20), Vector3(7.0, 0, -7),
-			Vector3(-12.5, 0, 6.5)]:
+	for spot in [Vector3(-8.5, 0, 23), Vector3(8.5, 0, 23), Vector3(18, 0, -7),
+			Vector3(-14.2, 0, 7.6)]:
 		_sprite(world, "nature/cherry_blossom_tree.png", spot, 5.6, false, 0.45)
 	for i in 26:
 		var x := rng.randf_range(-40.0, 40.0)
 		var z := rng.randf_range(-40.0, 40.0)
 		if absf(x) < 5.0 or absf(z - 2.0) < 4.5:
+			continue
+		if _near_building(x, z, 1.0):
 			continue
 		var bush: String = ["nature/green_bush.png", "nature/red_flower_bush.png",
 			"nature/white_flowers.png"][i % 3]
@@ -489,29 +510,29 @@ func _house(x: float, z: float, rot_y: float, red_roof: bool,
 			_quad(root, Vector3(sx * 1.55, 2.0, d * 0.5 + 0.09),
 				Vector2(0.95, 2.05), bmat)
 	# collider in world space (axis-aligned approximation)
-	var ext := Vector3(w, h, d)
+	var ext := Vector3(w + 0.3, h, d + 0.3)  # including the corner posts
 	if absf(sin(rot_y)) > 0.7:
-		ext = Vector3(d, h, w)
+		ext = Vector3(ext.z, h, ext.x)
 	_collider(x, z, ext.x, ext.z, h + 2.0)
 
 func _build_town() -> void:
 	# houses along the crossroads, blue and red roofs mixed
 	_house(-9, -8, PI / 2, false)
-	_house(-9, 0, PI / 2, true)
+	_house(-9, 17, PI / 2, true)
 	_house(-9, 9, PI / 2, false, 5.0, 4.5, 2.8)
 	_house(9, -9, -PI / 2, true)
-	_house(9, -1, -PI / 2, false)
+	_house(9, 17, -PI / 2, false)
 	_house(9, 8, -PI / 2, true, 5.5, 4.5, 3.0)
 	_house(-14, -16, 0, true, 7.0, 5.5, 3.6)
 	_house(14, -16, 0, false, 7.0, 5.5, 3.6)
 	_house(-16, 14, PI, false)
 	_house(16, 14, PI, true)
-	# teahouse, bigger, red roof, calligraphy banners flanking the door
-	_house(-15, -2, PI / 2, true, 8.0, 6.0, 4.2, "banners/calligraphy_banner.png")
-	_sprite(world, "props/porcelain_vase.png", Vector3(-11.4, 0, -4.6), 0.85, false, 0.4)
-	_sprite(world, "props/table_and_bench.png", Vector3(-10.8, 0, 1.8), 1.35, false, 0.9)
-	_lantern("props/red_lantern.png", Vector3(-11.3, 0, -5.6), 3.1, false, true)
-	_lantern("props/red_lantern.png", Vector3(-11.3, 0, 1.6), 3.1, true, true)
+	# teahouse on the west road, facing it: bigger, red roof, calligraphy banners flanking the door
+	_house(-17.5, -6.5, 0, true, 8.0, 6.0, 4.2, "banners/calligraphy_banner.png")
+	_sprite(world, "props/porcelain_vase.png", Vector3(-19.9, 0, -2.6), 0.85, false, 0.4)
+	_sprite(world, "props/table_and_bench.png", Vector3(-11.6, 0, -2.6), 1.35, false, 0.9)
+	_lantern("props/red_lantern.png", Vector3(-20.9, 0, -2.6), 3.1, false, true)
+	_lantern("props/red_lantern.png", Vector3(-14.1, 0, -2.6), 3.1, true, true)
 	# village gate to the south: 3D posts + tiled roof, walk through it
 	var wood_mat := _asset_mat("walls/dark_wood.png", Vector2(1, 4))
 	for sx in [-3.4, 3.4]:
@@ -543,31 +564,31 @@ func _build_town() -> void:
 	# well in the square
 	_sprite(world, "props/water_well.png", Vector3(-4.5, 0, 5.5), 2.5)
 	_collider(-4.5, 5.5, 2.0, 2.0, 2.5)
-	# market stalls on the east side of the square
+	# market stalls along the east road
 	for i in 3:
-		var x := 5.8 + float(i) * 3.6
-		_sprite(world, "props/market_stall.png", Vector3(x, 0, 6.5), 2.75, i == 1)
-		_collider(x, 6.5, 3.0, 1.8, 2.75)
+		var x := 7.0 + float(i) * 3.7
+		_sprite(world, "props/market_stall.png", Vector3(x, 0, -2.2), 2.75, i == 1)
+		_collider(x, -2.2, 3.0, 1.8, 2.75)
 	_sprite(world, "props/crate_stack_wide.png", Vector3(4.6, 0, 8.6), 1.45, false, 0.8)
-	_sprite(world, "props/barrel.png", Vector3(13.8, 0, 8.4), 0.95, false, 0.45)
-	_sprite(world, "props/barrel.png", Vector3(14.6, 0, 8.0), 0.95, true, 0.45)
-	_sprite(world, "props/sack_left.png", Vector3(12.9, 0, 8.7), 0.62, false, 0.4)
-	_sprite(world, "props/sack_right.png", Vector3(13.4, 0, 8.8), 0.62, false, 0.4)
-	_collider(4.6, 8.6, 1.5, 1.5, 1.5)
+	_sprite(world, "props/barrel.png", Vector3(16.8, 0, -2.6), 0.95, false, 0.45)
+	_sprite(world, "props/barrel.png", Vector3(17.7, 0, -2.2), 0.95, true, 0.45)
+	_sprite(world, "props/sack_left.png", Vector3(8.9, 0, -3.4), 0.62, false, 0.4)
+	_sprite(world, "props/sack_right.png", Vector3(12.5, 0, -3.4), 0.62, false, 0.4)
 	# crates, barrels, sacks, drying rack around the houses
 	_sprite(world, "props/crate_stack_wide.png", Vector3(-6.0, 0, -11.5), 1.45, true, 0.8)
 	_sprite(world, "props/crate_stack.png", Vector3(6.1, 0, -12.2), 1.5, false, 0.8)
 	_sprite(world, "props/barrel.png", Vector3(-6.2, 0, 12.6), 0.95, false, 0.45)
 	_sprite(world, "props/sack_left.png", Vector3(-5.5, 0, 12.9), 0.62, false, 0.4)
 	_sprite(world, "props/drying_rack.png", Vector3(12.6, 0, -5.5), 2.2, false, 0.7)
-	_lantern("props/stone_lantern.png", Vector3(-6.4, 0, -5.8), 1.9, false, true, 0.62)
+	_lantern("props/stone_lantern.png", Vector3(-5.6, 0, -4.4), 1.9, false, true, 0.62)
 	_sprite(world, "props/table_and_bench.png", Vector3(6.8, 0, 12.8), 1.35, true, 0.9)
 	# banners on posts by the square
-	for spot in [[Vector3(-6.6, 0, 3.2), "banners/dragon_banner.png"],
-			[Vector3(6.6, 0, -3.4), "banners/red_emblem_banner.png"],
+	for spot in [[Vector3(-6.6, 0, -1.6), "banners/dragon_banner.png"],
+			[Vector3(5.0, 0, -4.4), "banners/red_emblem_banner.png"],
 			[Vector3(-6.6, 0, -13.5), "banners/blossom_banner.png"]]:
 		var p: Vector3 = spot[0]
-		_box(world, p + Vector3(0, 1.7, 0), Vector3(0.16, 3.4, 0.16), wood_mat)
+		# Pole only below the cloth, so it doesn't cut through the banner.
+		_box(world, p + Vector3(0, 0.4, 0), Vector3(0.16, 0.8, 0.16), wood_mat)
 		_sprite(world, spot[1], p + Vector3(0, 0.55, 0), 2.85, false, 0.3)
 	# lanterns along the road (sprite includes its pole)
 	for i in 6:
@@ -576,12 +597,12 @@ func _build_town() -> void:
 		# Real light on alternating pairs; halo + pool on every lantern.
 		_lantern(path, Vector3(-3.7, 0, z), 3.3, false, i % 2 == 0)
 		_lantern(path, Vector3(3.7, 0, z), 3.3, true, i % 2 == 1)
-	# training yard: posts and a stone
+	# training yard south of the west road, plus a rock by the east houses
 	for i in 4:
-		_box(world, Vector3(-13.0 + float(i) * 2.2, 0.8, -9.0),
+		_box(world, Vector3(-24.0 + float(i) * 2.2, 0.8, 7.5),
 			Vector3(0.4, 1.6, 0.4), wood_mat)
-		_circle_collider(-13.0 + float(i) * 2.2, -9.0, 0.35)
-	_sprite(world, "nature/rock_formation.png", Vector3(13, 0, 3), 1.7, false, 0.8)
+		_circle_collider(-24.0 + float(i) * 2.2, 7.5, 0.35)
+	_sprite(world, "nature/rock_formation.png", Vector3(14.5, 0, -9), 1.7, false, 0.8)
 
 # ---------- characters (billboard robed sprites) ----------
 
@@ -640,6 +661,7 @@ func _dismiss_title() -> void:
 	if not title_shown:
 		return
 	title_shown = false
+	help_label.text = help_label.text.replace("\n" + ENTER_HINT, "")
 	title_rect.visible = false
 	overlay.visible = true
 
@@ -670,7 +692,7 @@ func _build_overlay() -> void:
 		+ "Left click / F: cast skill · 1 Palm Strike · 2 Qi Palm Wave · 3 Heavenly Palm\n" \
 		+ "H help · F2 FPS counter · Esc release mouse · click to recapture\n" \
 		+ "World is chunky 400x240. Qi is not. Harder skill = smoother qi.\n" \
-		+ "Press any key or click to enter Greenstream."
+		+ ENTER_HINT
 	add_child(help_label)
 	fps_label = Label.new()
 	fps_label.position = Vector2(WIN_W - 110, 14)
@@ -763,6 +785,7 @@ func _spawn_particles(pos: Vector3, count: int, colour: Color, spread: float, li
 		})
 
 func _process(delta: float) -> void:
+	delta = minf(delta, 0.1)  # a long hitch must not become one huge step
 	time += delta
 	_update_player(delta)
 	_update_projectiles(delta)
@@ -800,6 +823,7 @@ func _update_player(delta: float) -> void:
 		input_dir.x -= 1
 	if Input.is_key_pressed(KEY_D):
 		input_dir.x += 1
+	var before := player_pos
 	var speed := 9.0 if Input.is_key_pressed(KEY_SHIFT) else 5.2
 	var forward := Vector3(-sin(yaw), 0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
@@ -819,49 +843,92 @@ func _update_player(delta: float) -> void:
 	# keep in town bounds
 	player_pos.x = clampf(player_pos.x, -34.0, 34.0)
 	player_pos.z = clampf(player_pos.z, -34.0, 34.0)
-	# AABB push-out with player radius (houses, stalls, well, gate posts)
-	for box in colliders:
-		var b := (box as AABB).grow(0.35)
-		var p := Vector3(player_pos.x, 0.5, player_pos.z)
-		if b.has_point(p):
-			var left := p.x - b.position.x
-			var right_d := b.position.x + b.size.x - p.x
-			var near := p.z - b.position.z
-			var far := b.position.z + b.size.z - p.z
-			var m := minf(minf(left, right_d), minf(near, far))
-			if m == left:
-				player_pos.x = b.position.x - 0.02
-			elif m == right_d:
-				player_pos.x = b.position.x + b.size.x + 0.02
-			elif m == near:
-				player_pos.z = b.position.z - 0.02
-			else:
-				player_pos.z = b.position.z + b.size.z + 0.02
-	# Circle push-out: trees, bamboo, barrels, crates, posts, lanterns...
-	for cc in circle_colliders:
-		var c := cc as Vector3
-		var dx := player_pos.x - c.x
-		var dz := player_pos.z - c.z
-		var min_d := c.z + 0.35
-		var d2 := dx * dx + dz * dz
-		if d2 < min_d * min_d and d2 > 0.0001:
-			var d := sqrt(d2)
-			player_pos.x = c.x + dx / d * min_d
-			player_pos.z = c.z + dz / d * min_d
-	# Characters are solid too (until knocked down).
-	for ch in characters:
-		if ch["fall"] > 0.0:
-			continue
-		var root := ch["root"] as Node3D
-		var dx2 := player_pos.x - root.position.x
-		var dz2 := player_pos.z - root.position.z
-		var d22 := dx2 * dx2 + dz2 * dz2
-		if d22 < 0.81 and d22 > 0.0001:
-			var d := sqrt(d22)
-			player_pos.x = root.position.x + dx2 / d * 0.9
-			player_pos.z = root.position.z + dz2 / d * 0.9
+	var target := player_pos
+	player_pos = _slide(before, target, PLAYER_RADIUS)
+	player_pos.y = target.y
 	camera.position = player_pos
 	camera.rotation = Vector3(pitch, yaw, 0)
+
+## Moves from one spot to another on the ground without entering anything solid.
+## Long moves are split into short steps, so nothing can skip through a wall.
+## Pass the character that is moving as `ignore`; leave it empty for the player.
+func _slide(from: Vector3, to: Vector3, radius: float, ignore := {}) -> Vector3:
+	var pos := Vector2(from.x, from.z)
+	var motion := Vector2(to.x, to.z) - pos
+	var steps := maxi(1, ceili(motion.length() / (radius * 0.5)))
+	for i in steps:
+		var next := _push_out(pos + motion / steps, radius, ignore)
+		# Wedged in a gap that is too narrow: stay put instead of clipping in.
+		if _overlap(next, radius, ignore) > maxf(0.01, _overlap(pos, radius, ignore)):
+			break
+		pos = next
+	return Vector3(pos.x, to.y, pos.y)
+
+## Everything round and solid: props, standing characters and the player.
+func _solid_circles(ignore: Dictionary) -> Array:
+	var circles := circle_colliders.duplicate()
+	for ch in characters:
+		if is_same(ch, ignore) or ch["fall"] > 0.0:
+			continue
+		var p := (ch["root"] as Node3D).position
+		circles.append(Vector3(p.x, p.z, CHARACTER_RADIUS))
+	if not ignore.is_empty():
+		circles.append(Vector3(player_pos.x, player_pos.z, PLAYER_RADIUS))
+	return circles
+
+## Pushes a circle out of all colliders. Repeats a few times, because leaving
+## one collider can push it into the next one.
+func _push_out(pos: Vector2, radius: float, ignore: Dictionary) -> Vector2:
+	var circles := _solid_circles(ignore)
+	for attempt in 6:
+		var start := pos
+		for c in circles:
+			var centre := Vector2(c.x, c.y)
+			var min_dist: float = c.z + radius
+			var dist := pos.distance_to(centre)
+			if dist < min_dist:
+				var dir := (pos - centre) / dist if dist > 0.001 else Vector2.DOWN
+				pos = centre + dir * min_dist
+		# Buildings last, so a prop never has the final word over a wall.
+		for box in colliders:
+			pos = _push_out_of_box(pos, radius, box)
+		if pos.distance_to(start) < 0.001:
+			break
+	return pos
+
+func _push_out_of_box(pos: Vector2, radius: float, box: AABB) -> Vector2:
+	var low := Vector2(box.position.x, box.position.z)
+	var high := Vector2(box.end.x, box.end.z)
+	var closest := pos.clamp(low, high)
+	var dist := pos.distance_to(closest)
+	if dist >= radius:
+		return pos
+	if dist > 0.001:  # outside: slide along the wall and around the corner
+		return closest + (pos - closest) / dist * radius
+	# Centre is inside: leave through the nearest side.
+	var left := pos.x - low.x
+	var right := high.x - pos.x
+	var back := pos.y - low.y
+	var front := high.y - pos.y
+	var nearest := minf(minf(left, right), minf(back, front))
+	if nearest == left:
+		return Vector2(low.x - radius, pos.y)
+	if nearest == right:
+		return Vector2(high.x + radius, pos.y)
+	if nearest == back:
+		return Vector2(pos.x, low.y - radius)
+	return Vector2(pos.x, high.y + radius)
+
+## How deep a circle is inside the worst collider (0 = touching nothing).
+func _overlap(pos: Vector2, radius: float, ignore: Dictionary) -> float:
+	var deepest := 0.0
+	for c in _solid_circles(ignore):
+		deepest = maxf(deepest, c.z + radius - pos.distance_to(Vector2(c.x, c.y)))
+	for box in colliders:
+		var b := box as AABB
+		var closest := pos.clamp(Vector2(b.position.x, b.position.z), Vector2(b.end.x, b.end.z))
+		deepest = maxf(deepest, radius - pos.distance_to(closest))
+	return deepest
 
 func _update_projectiles(delta: float) -> void:
 	var alive: Array = []
@@ -922,7 +989,8 @@ func _hit_character(c: Dictionary, pr: Dictionary) -> void:
 	var root := c["root"] as Node3D
 	var push: Vector3 = (pr["vel"] as Vector3).normalized()
 	push.y = 0
-	root.position += push * (0.25 + 0.3 * pr["skill"])
+	root.position = _slide(root.position,
+		root.position + push * (0.25 + 0.3 * pr["skill"]), CHARACTER_RADIUS, c)
 	floaters.append({
 		"pos": root.position + Vector3(0, 2.7, 0),
 		"text": "-%d" % int(dmg), "life": 1.1,
