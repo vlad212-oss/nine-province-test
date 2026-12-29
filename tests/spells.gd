@@ -31,7 +31,7 @@ func run():
 	var copy:=Menu.Book.new()
 	copy.file=PATH
 	copy.restore()
-	check(copy.slots==[16,2,3,0,0,0,0,0,0] and copy.ready==16 and copy.known.size()==4,"Single learn and reload")
+	check(copy.slots==[16,0,0,0,0,0,0,0,0] and copy.ready==16 and copy.known.size()==2,"Single learn and reload")
 	key(menu,KEY_L)
 	for i in 14:
 		key(menu,KEY_RIGHT)
@@ -42,7 +42,7 @@ func run():
 	f.book=menu.book
 	var count:=0
 	var effects:={}
-	for id in range(1,121):
+	for id in Menu.Book.all():
 		var row:Array=Menu.Book.DATA[id]
 		effects[row[2]]=true
 		check(Menu.Book.EFFECTS.has(row[2]),row[0]+" description")
@@ -70,6 +70,33 @@ func run():
 		if row[2]=="focus": check(f.qi>91,row[0]+" recharge")
 		if row[2]=="blink": check(f.player.x>0,row[0]+" teleport")
 		count+=1
+	# Holding F makes the palm stronger, and a menu gives the qi back.
+	var hurt:=[]
+	for hold in [0,1,2,5]:
+		f.book.ready=1
+		f.timers.fill(0)
+		f.qi=100
+		f.shots.clear()
+		f.player=Vector2.ZERO
+		f.foes[0].pos=Vector2(130,0)
+		f.foes[0].hp=1000
+		f.foes[0].mark=0
+		f.foes[0].dot=0
+		f.boost=0
+		f.key(KEY_F,true)
+		for j in hold*25: f.travel(.02)
+		var held:float=f.charge
+		check(held<=100 and is_equal_approx(f.qi+held,100),"Qi goes into the palm")
+		f.key(KEY_F,false)
+		for j in 35: f.travel(.02)
+		hurt.append(1000-f.foes[0].hp)
+	check(hurt[0]==18 and hurt[1]>hurt[0] and hurt[2]>hurt[1] and hurt[3]==200,"Palm strength "+str(hurt))
+	f.timers.fill(0)
+	f.qi=50
+	f.key(KEY_F,true)
+	f.keys.clear()
+	f.travel(.02)
+	check(f.charge==0 and f.shots.is_empty() and f.qi>=50,"Interrupted palm")
 	# The red frame means a real hit, and hit tints fade on bound enemies.
 	f.hurt_flash=0
 	f.book.ready=5   # not saved, so the reload check below still holds
@@ -90,9 +117,9 @@ func run():
 	check(f.hurt_flash>0 and f.health==2,"Real hit shows the hurt frame")
 	f.leave()
 	copy.restore()
-	check(copy.known.size()==120 and copy.slots[0]==120,"Full book reload")
+	check(copy.known.size()==118 and copy.slots[0]==120,"Full book reload")
 	key(menu,KEY_R)
-	check(menu.book.slots==[1,2,3,0,0,0,0,0,0] and menu.book.ready==1,"Reset")
+	check(menu.book.slots==[1,0,0,0,0,0,0,0,0] and menu.book.ready==1,"Reset")
 	# A save from before the nine quick keys keeps its three spells.
 	var old:=ConfigFile.new()
 	old.set_value("spells","known",[1,2,3,16,70])
@@ -101,7 +128,7 @@ func run():
 	var migrated:=Menu.Book.new()
 	migrated.file=PATH
 	migrated.restore()
-	check(migrated.slots==[70,16,3,0,0,0,0,0,0] and migrated.ready==70,"Old save")
+	check(migrated.slots==[70,16,1,0,0,0,0,0,0] and migrated.ready==70 and not migrated.known.has(3),"Old save")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	print(count," casts and ",effects.size()," effects")
 	quit(1 if failed else 0)

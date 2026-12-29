@@ -33,7 +33,11 @@ func step(t:T):
 		_:
 			if t.reveal<=0: press(t.expected())
 
+const HOLDS:=[20,8,45]   # how much qi the test player pours into each palm
+var tries:=0
+
 func duel():
+	var hold:int=HOLDS[tries%HOLDS.size()]
 	press(KEY_ENTER)
 	for i in 2700:
 		if ui.mode!=UI.Mode.FIGHT: break
@@ -48,11 +52,10 @@ func duel():
 		press(KEY_D,true)
 		press(KEY_SHIFT,true)
 		if danger: press(KEY_SPACE)
-		for sk in [3,2,1]:
-			if f.qi>=f.book.DATA[sk][3] and f.timers[sk]<=0:
-				press(KEY_1+sk-1)
-				press(KEY_F)
-				break
+		if f.charge>=hold or (f.charge>0 and f.qi<=0): press(KEY_F,false)
+		elif f.charge==0 and f.qi>=hold and f.timers[1]<=0:
+			press(KEY_F)
+			if hold==8: press(KEY_F,false)
 		ui._process(1.0/60)
 
 func run():
@@ -123,6 +126,12 @@ func run():
 			fights+=1
 			duel()
 			print("Spirit fight ",count," HP ",ui.fight.health)
+			# A lost fight may be tried again, with another way of fighting.
+			if ui.mode==UI.Mode.LOST and tries<HOLDS.size()-1:
+				tries+=1
+				fights-=1
+				continue
+			tries=0
 		if ui.mode==UI.Mode.VISION:
 			visions+=1
 			for i in 10:

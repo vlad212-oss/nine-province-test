@@ -39,7 +39,6 @@ func run():
 	motion.relative=Vector2(12,2)
 	root.push_input(motion,true)
 	press(KEY_SPACE)
-	press(KEY_2)
 	var click:=InputEventMouseButton.new()
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
@@ -48,7 +47,7 @@ func run():
 	press(KEY_F)
 	await process_frame
 	await process_frame
-	var ok:bool=unspent and f.height>0 and f.camera.position.y>initial.y and f.book.ready==2 and f.qi<85 and f.yaw< -PI/2
+	var ok:bool=unspent and f.height>0 and f.camera.position.y>initial.y and f.book.ready==1 and f.qi<95 and f.yaw< -PI/2
 	var frozen:float=f.time
 	press(KEY_B)
 	await process_frame
@@ -56,7 +55,7 @@ func run():
 	for code in [KEY_RIGHT,KEY_ENTER,KEY_2,KEY_B,KEY_F]:
 		press(code)
 	await process_frame
-	ok=ok and not g.spellbook.visible and f.book.slots[1]==16 and f.timers[16]>0 and f.timers[2]>0
+	ok=ok and not g.spellbook.visible and f.book.slots[1]==16 and f.timers[16]>0 and f.timers[1]>0
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.spellbook.book.file))
 	press(KEY_ESCAPE)
 	await process_frame

@@ -18,9 +18,9 @@ const SCHOOLS = [
 ]
 # Name, school, effect, qi cost, cooldown, power, speed, hit radius.
 const DATA = [null,
-	["Palm Strike", 0, "bolt", 8, 0.45, 18, 26, 0.95], # 1
-	["Qi Palm Wave", 0, "bolt", 22, 1.1, 34, 20, 1.35], # 2
-	["Heavenly Palm", 0, "bolt", 55, 2.6, 80, 15, 2.1], # 3
+	["Qi Palm", 0, "palm", 8, 0.45, 18, 26, 0.95], # 1, see palm() for how it grows
+	null, # 2 and 3 are now part of the Qi Palm. Saves use these numbers, so they stay empty.
+	null, # 3
 	["Iron Palm", 0, "push", 16, 0.9, 28, 28, 1.11], # 4
 	["Cotton Palm", 0, "ward", 19, 4.14, 33, 27, 1.16], # 5
 	["Mountain-Splitting Palm", 0, "burst", 21, 1.14, 35, 27, 1.21], # 6
@@ -140,7 +140,30 @@ const DATA = [null,
 	["Drunkard's Sobering Palm", 13, "cleanse", 43, 7.0, 67, 24, 1.68], # 120
 ]
 
+## The Qi Palm takes part of your qi for a tap, and all of it when held.
+const PALM:=1
+const TAP:=.08         # share of your full qi
+const CHARGE_TIME:=2.0 # seconds to pour in everything
+
+static func cost(id:int,pool:float) -> int:
+	return roundi(pool*TAP) if id==PALM else DATA[id][3]
+
+## How a palm turns out when `spent` of a full `pool` went into it. The share
+## sets its strength. The amount of qi sets its width and range in metres, so
+## higher realms throw bigger palms farther.
+static func palm(spent:float,pool:float) -> Dictionary:
+	var size:=clampf((spent/pool-TAP)/(1-TAP),0,1)
+	var growth:=sqrt(maxf(0,spent-8)/92)   # 0 for 8 qi, 1 for 100, 2.5 for 600
+	var distance:=20+40*growth
+	var speed:=maxf(24,distance/2.6)
+	return {"size":size,"power":roundi(lerpf(18,200,size)),"reach":.95+1.2*growth,"range":distance,"speed":speed,"life":distance/speed,"wait":lerpf(.45,.9,size)}
+
+## Every spell there is, or those of one school.
+static func all(school:=-1) -> Array:
+	return range(1,DATA.size()).filter(func(id): return DATA[id]!=null and (school<0 or DATA[id][1]==school))
+
 const EFFECTS = {
+	"palm":"Tap F for a quick palm. Hold F to pour in qi, and release a bigger, stronger one that flies farther.",
 	"bolt":"A focused shot along the crosshair.",
 	"push":"A heavy hit knocks the target back.",
 	"ward":"Block incoming hits for a short time.",
@@ -183,7 +206,7 @@ const REALMS=preload("res://scripts/cultivation/trials.gd").REALMS
 ## Realm of the first and last spell of each school. The rest lie in between.
 const REALM_SPAN=[[0,5],[1,6],[1,6],[1,6],[1,6],[1,6],[1,6],[1,6],[1,6],[1,6],[2,6],[1,6],[5,7],[0,2]]
 ## Spells that do not follow the span: id -> realm.
-const REALM_OF={1:0,2:0,3:0}
+const REALM_OF={1:0}
 var path=null   # your cultivation; without one, nothing is locked
 
 static func realm_of(id:int) -> int:
@@ -200,9 +223,9 @@ static func realm_name(id:int) -> String:
 func allowed(id:int) -> bool:
 	return path==null or path.realm>=realm_of(id)
 
-var known:Dictionary={1:true,2:true,3:true}
+var known:Dictionary={1:true}
 const SLOTS:=9
-var slots:Array=[1,2,3,0,0,0,0,0,0]   # quick keys, 0 is empty
+var slots:Array=[1,0,0,0,0,0,0,0,0]   # quick keys, 0 is empty
 var ready:=1                          # the spell F will cast
 var file:="user://nine_provinces_spells.cfg"
 
@@ -212,13 +235,14 @@ func restore():
 	var unlocked=cfg.get_value("spells","known",[])
 	if unlocked is Array:
 		for id in unlocked:
-			if id is int and id>0 and id<DATA.size(): known[id]=true
+			if id is int and id>0 and id<DATA.size() and DATA[id]!=null: known[id]=true
 	var equipped=cfg.get_value("spells","slots",[])
 	if equipped is Array and not equipped.is_empty():
 		# Older saves have three slots. Skip anything unknown or repeated.
 		slots.fill(0)
 		for i in mini(SLOTS,equipped.size()):
 			var id=equipped[i]
+			if id is int and id in [2,3]: id=PALM   # the old palms
 			if id is int and known.has(id) and not slots.has(id): slots[i]=id
 	var chosen=cfg.get_value("spells","ready",slots[0])
 	ready=chosen if chosen is int and known.has(chosen) else 1
@@ -232,7 +256,7 @@ func save() -> bool:
 
 # Teachers, books and realm changes can all call this without the debug UI.
 func learn(id:int) -> bool:
-	if id<=0 or id>=DATA.size() or not allowed(id): return false
+	if id<=0 or id>=DATA.size() or DATA[id]==null or not allowed(id): return false
 	known[id]=true
 	return save()
 

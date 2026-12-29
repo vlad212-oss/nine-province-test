@@ -73,6 +73,7 @@ var slow:=0.0
 var distraction:=0.0
 var decoy:=Vector2.ZERO
 var qi:=100.0
+var charge:=0.0   # qi in the palm you are holding
 var timers:=PackedFloat32Array()
 var shots:Array=[]
 var yaw:=-PI/2
@@ -107,12 +108,17 @@ func aim(relative:Vector2):
 func key(code:int,down:bool):
 	if not down:
 		keys.erase(code)
+		if code==KEY_F and charge>0: release()
 		return
 	if health<=0 or foes.is_empty(): return
 	keys[code]=true
 	match code:
-		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9: book.select(code-KEY_1)
-		KEY_F: cast()
+		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9:
+			let_go()
+			book.select(code-KEY_1)
+		KEY_F:
+			if book.ready==Book.PALM: gather()
+			else: cast()
 		KEY_SPACE:
 			if height==0: vy=5.2
 		KEY_CAPSLOCK: qi_run=not qi_run
@@ -120,8 +126,40 @@ func key(code:int,down:bool):
 			if time-last_shift<.35: qi_run=not qi_run
 			last_shift=time
 
+func max_qi() -> float: return 100.0
+
+## The Qi Palm works as in the open world: hold F, then release.
+func gather():
+	if charge>0: return
+	var least:=Book.cost(Book.PALM,max_qi())
+	if timers[Book.PALM]>0 or qi<least:
+		feedback="Recovering" if timers[Book.PALM]>0 else "Gather more qi"
+		message_time=.36
+		return
+	charge=least
+	qi-=least
+
+func release():
+	var palm:=Book.palm(charge,max_qi())
+	charge=0
+	if health<=0 or arena==null: return
+	timers[Book.PALM]=palm.wait
+	pulse_color=Book.SCHOOLS[0][3]
+	pulse=lerpf(.12,.36,palm.size)
+	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
+	var start:=arena.point(player,preload("res://scripts/player_scale.gd").PALM+height)+dir*.8
+	shots.append({"pos":start,"vel":dir*palm.speed,"skill":Book.PALM,"life":palm.life,"trail":[],"size":palm.size,"power":palm.power,"reach":palm.reach})
+
+func let_go():
+	qi=minf(max_qi(),qi+charge)
+	charge=0
+
 func cast():
 	var id:int=book.ready
+	if id==Book.PALM:
+		gather()
+		if charge>0: release()
+		return
 	var row:Array=Book.DATA[id]
 	var effect:String=row[2]
 	var power:int=row[5]
@@ -218,7 +256,13 @@ func travel(dt:float):
 	height=maxf(0,height+vy*dt)
 	if height<=0: vy=0
 	message_time-=dt
-	qi=minf(100,qi+11*dt)
+	# A menu took over the keyboard while F was down.
+	if charge>0 and not keys.has(KEY_F): let_go()
+	qi=minf(max_qi()-charge,qi+11*dt)
+	if charge>0:
+		var more:=minf(minf(max_qi()/Book.CHARGE_TIME*dt,qi),max_qi()-charge)
+		qi-=more
+		charge+=more
 	pulse=maxf(0,pulse-dt)
 	reflect=maxf(0,reflect-dt)
 	distraction=maxf(0,distraction-dt)
@@ -256,11 +300,11 @@ func travel(dt:float):
 		for s in foes:
 			var center:=arena.point(s.pos,1.23 if s.leader else 1.05)
 			var p:=Geometry3D.get_closest_point_to_segment(center,prev,pr.pos)
-			if p.distance_to(center)<row[7] and prev.distance_to(center)<closest:
+			if p.distance_to(center)<pr.get("reach",row[7]) and prev.distance_to(center)<closest:
 				victim=s
 				closest=prev.distance_to(center)
 		if victim!=null:
-			var power:int=row[5]
+			var power:int=pr.get("power",row[5])
 			if effect in ["fan","burnfan"]: power=ceili(power*.46)
 			damage(victim,power,effect)
 			if effect in ["burst","chain"]:
@@ -365,6 +409,7 @@ func paint(ui):
 	ui.text_at("SPIRIT PLANE     /     "+(NAMES[tier] if major else "Restless shades")+"      ·      %d remaining"%foes.size(),36,22,GOLD)
 	ui.circle(Vector2(600,360),8,PALE,2)
 	ui.draw_circle(Vector2(600,360),2,CYAN)
+	if charge>0: Fx.charge(ui,charge,max_qi(),time)
 	if hurt_flash>0: ui.draw_rect(Rect2(4,4,1192,712),Color(CRIMSON,.7),false,9)
 	var effects:=PackedStringArray()
 	var durations:=[invulnerable,reflect,rebirth,boost,slow,haste,distraction]
@@ -374,7 +419,9 @@ func paint(ui):
 	if effects.size()>0: ui.text_at("    ".join(effects),88,17,CYAN)
 	if message_time>0: ui.text_at(feedback,412,18,GOLD)
 	var chosen:Array=Book.DATA[book.ready]
-	ui.text_at(chosen[0]+"   ·   "+("%.1fs"%timers[book.ready] if timers[book.ready]>0 else "%d qi"%chosen[3]),606,20,GOLD)
+	var price:="%d qi"%chosen[3]
+	if book.ready==Book.PALM: price="%d qi   ·   release F"%int(charge) if charge>0 else "hold F to charge"
+	ui.text_at(chosen[0]+"   ·   "+("%.1fs"%timers[book.ready] if timers[book.ready]>0 else price),606,20,GOLD)
 	Fx.quick_bar(ui,book,self,628)
 	ui.text_at("Spirit %d / 5      Qi %d / 100       F   Cast       Q   Choose spell       Space   Jump       Esc   Retreat"%[health,int(qi)],695,19,CYAN)
 	if time<.65:

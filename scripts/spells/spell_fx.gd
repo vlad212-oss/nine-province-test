@@ -48,19 +48,24 @@ static func label(ui,s:String,p:Vector2,width:float,col:Color):
 	text(ui," ".join(words.slice(0,cut)),p+Vector2(0,16),width,12,col,HORIZONTAL_ALIGNMENT_LEFT,8)
 	text(ui," ".join(words.slice(cut)),p+Vector2(0,30),width,12,col,HORIZONTAL_ALIGNMENT_LEFT,8)
 
+## What you see while holding F: the palm grows and a ring fills up.
+static func charge(ui,spent:float,pool:float,time:float):
+	var size:float=Book.palm(spent,pool).size
+	hand(ui,Vector2(600,492),lerpf(12,34,size)+size*1.5*sin(time*18),size,time)
+	ui.draw_arc(Vector2(600,360),24,-PI/2,-PI/2+TAU*size,64,GOLD if size>=1 else CYAN,4,true)
+
 static func shot(ui,camera:Camera3D,zoom:float,time:float,pr:Dictionary):
-	if pr.skill<=3: palm(ui,camera,zoom,time,pr)
+	if pr.skill==Book.PALM: palm(ui,camera,zoom,time,pr)
 	else: spell(ui,camera,zoom,time,pr)
 
 static func palm(overlay,camera:Camera3D,zoom:float,time:float,pr:Dictionary) -> void:
-	var scale_ui:Vector2=overlay.size/Vector2(1200,720)
 	var pos: Vector3 = pr["pos"]
 	if camera.is_position_behind(pos):
 		return
-	var sk: int = pr["skill"]
+	var sk: float = 1.0 + 2.0 * pr["size"]
 	var dist := maxf(1.2, camera.position.distance_to(pos))
-	var base: float = [0.0, 30.0, 52.0, 96.0][sk]
-	var r := clampf(base * 9.0 / dist, 7.0, 190.0)
+	var base: float = 32.0 * pr["reach"]
+	var r := clampf(base * 9.0 / dist, 7.0, 260.0)
 	var sp := camera.unproject_position(pos)*zoom
 	# smooth trail
 	var trail: Array = pr["trail"]
@@ -71,12 +76,18 @@ static func palm(overlay,camera:Camera3D,zoom:float,time:float,pr:Dictionary) ->
 		var tsp := camera.unproject_position(tp)*zoom
 		var f := 1.0 - float(i) / float(maxi(1, trail.size()))
 		overlay.draw_circle(tsp, r * 0.75 * f,
-			Color(0.45, 0.8, 1.0, 0.16 * f * float(sk)))
-	# outer glow — smoother and larger for harder skills
+			Color(0.45, 0.8, 1.0, 0.16 * f * sk))
+	hand(overlay, sp, r, pr["size"], time)
+
+## A glowing handprint. size runs from 0, a tap, to 1, all your qi.
+static func hand(overlay, sp: Vector2, r: float, size: float, time: float) -> void:
+	var scale_ui:Vector2=overlay.size/Vector2(1200,720)
+	var sk := 1.0 + 2.0 * size
+	# outer glow — larger with more qi
 	for ring in 4:
 		var rr := r * (1.9 - float(ring) * 0.32)
 		overlay.draw_circle(sp, rr,
-			Color(0.4, 0.78, 1.0, 0.05 + 0.035 * float(sk)))
+			Color(0.4, 0.78, 1.0, 0.05 + 0.035 * sk))
 	# the palm itself: a glowing handprint, fingers up
 	var palm_col := Color(0.82, 0.96, 1.0, 0.95)
 	var core_col := Color(1.0, 1.0, 1.0, 0.98)
@@ -97,12 +108,12 @@ static func palm(overlay,camera:Camera3D,zoom:float,time:float,pr:Dictionary) ->
 	overlay.draw_circle(Vector2.ZERO, r * 0.62, palm_col)
 	overlay.draw_circle(Vector2.ZERO, r * 0.38, core_col)
 	overlay.draw_set_transform(Vector2.ZERO, 0.0, scale_ui)
-	# rotating qi ring for wave / heavenly palm
-	if sk >= 2:
+	# rotating qi rings for a charged palm
+	if size >= .3:
 		var rr := r * (1.45 + 0.12 * sin(time * 9.0))
 		overlay.draw_arc(sp, rr, time * 2.6, time * 2.6 + TAU * 0.82, 64,
-			Color(0.65, 0.92, 1.0, 0.85), 3.0 + float(sk), true)
-	if sk >= 3:
+			Color(0.65, 0.92, 1.0, 0.85), 3.0 + sk, true)
+	if size >= .8:
 		var rr2 := r * 1.85
 		overlay.draw_arc(sp, rr2, -time * 1.7, -time * 1.7 + TAU * 0.7, 72,
 			Color(1.0, 0.9, 0.6, 0.8), 4.0, true)

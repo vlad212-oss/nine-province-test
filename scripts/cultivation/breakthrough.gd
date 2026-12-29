@@ -281,7 +281,7 @@ func _draw():
 		text_at("The spiritual plane opens",186,36,GOLD)
 		text_at(SpiritPlane.NAMES[fight.tier] if major else "Restless shades",263,34,RED)
 		text_at("WASD   Move      Mouse   Aim      Shift   Sprint      Space   Jump",352,22)
-		text_at("F   Cast      1 – 9   Quick spells      Q   Freeze time and choose",402,20)
+		text_at("F   Cast, hold for a stronger palm      1 – 9   Quick spells      Q   Freeze time and choose",402,20)
 		text_at("Ready:   "+fight.book.DATA[fight.book.ready][0]+"          B   Learn spells",440,20,GOLD)
 		text_at("Enter   Cross the veil          Esc   Retreat",609,24,JADE)
 		return
@@ -305,7 +305,7 @@ func _draw():
 		text_at(Trial.stage_name(realm,stage),530,32)
 		text_at("Progress saved" if saved else "Save failed · progress is temporary",580,19,JADE if saved else RED)
 		if stage==0 and practice<0:
-			var fresh:=range(1,Book.DATA.size()).filter(func(id): return Book.realm_of(id)==realm).size()
+			var fresh:=Book.all().filter(func(id): return Book.realm_of(id)==realm).size()
 			text_at("%d more spells can be learned now (B)"%fresh,611,18,GOLD)
 		text_at("P   Practice          Esc   Return to world" if realm==7 else "Enter   Next trial          Esc   Return to world",650,20)
 		return

@@ -68,24 +68,23 @@ Press **Enter** to cross into a separate first-person arena. The map stays pause
 - Press **F** to cast the readied spell. **1–9** readies a quick spell and **Q** freezes time to choose from every spell you know.
 - **Esc** retreats to the original map position. After victory or defeat, **Esc** returns from the results screen.
 
-| Key | Technique | Qi | Damage | Cooldown |
-|---|---|---:|---:|---:|
-| 1 | Palm Strike | 8 | 18 | 0.45 s |
-| 2 | Qi Palm Wave | 22 | 34 | 1.1 s |
-| 3 | Heavenly Palm | 55 | 80 | 2.6 s |
+| Qi Palm | Qi | Damage | Range | Cooldown |
+|---|---:|---:|---:|---:|
+| Tap F | 8 | 18 | 20 m | 0.45 s |
+| Hold F for 2 seconds | 100 | 200 | 60 m | 0.9 s |
 
-Each encounter starts with 100 qi and five spirit points. Qi regenerates at 11 per second. Sidestep the red blade path, jump above a guard's shockwave and dodge the seer's volley along the gold lines. Later guardians switch attacks and bring allies. These palm techniques are available inside the spiritual plane.
+Each encounter starts with 100 qi and five spirit points. Qi regenerates at 11 per second. Sidestep the red blade path, jump above a guard's shockwave and dodge the seer's volley along the gold lines. Later guardians switch attacks and bring allies. The palm also works in the open world.
 
 Run `godot --headless --script tests/spirit_travel.gd` to check the round trip from the map.
 
 ## Debug technique archive
 
-Press **B** from the map, cultivation screen or spiritual plane to pause and browse. In a shop, B still buys merchandise. The archive follows the 120 IDs and 14 schools in `docs/spell-names-v0.1.md`.
+Press **B** from the map, cultivation screen or spiritual plane to pause and browse. In a shop, B still buys merchandise. The archive has 118 spells. It follows the IDs and 14 schools in `docs/spell-names-v0.1.md`.
 
 - **Left / Right** selects a school. **Up / Down** or the mouse wheel selects a technique.
 - **Enter** learns the selected spell. **L** learns everything your realm allows.
 - **1–9** puts a learned spell on a quick key. An already equipped spell swaps places.
-- **R** restores the original three palms and keeps all learned spells.
+- **R** clears the quick keys, except the Qi Palm on 1. You keep all learned spells.
 - **B / Esc** closes the archive. See SPELLS.md for casting.
 
 Learned techniques and equipped slots persist in `user://nine_provinces_spells.cfg`. Cooldowns follow each spell across slot changes. The debug screen is the only learning source for now. Future teachers, manuals and breakthroughs can call `spellbook.book.learn(id)` directly.

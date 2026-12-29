@@ -37,7 +37,7 @@ func bind_slot(slot:int):
 	note="Equipped in slot %d."%(slot+1) if book.equip(id,slot) else "Could not save changes."
 
 func handle(event:InputEvent):
-	var group:Array=Book.SCHOOLS[school]
+	var list:=Book.all(school)
 	var key:=0
 	if event is InputEventMouseButton and event.pressed:
 		var p:Vector2=event.position*Vector2(1200,720)/size
@@ -47,7 +47,7 @@ func handle(event:InputEvent):
 			if p.y>=146 and p.y<566 and p.x<330:
 				select_school(int((p.y-146)/30))
 			elif p.y>=146 and p.y<596 and p.x>=330 and p.x<745:
-				id=mini(group[2],group[1]+int((p.y-146)/30))
+				id=list[mini(list.size()-1,int((p.y-146)/30))]
 				note=""
 			elif p.y>=602 and p.y<652: bind_slot(clampi(int((p.x-40)/124.5),0,8))
 			elif p.x>760 and p.y>=443 and p.y<=486: key=KEY_ENTER
@@ -62,20 +62,20 @@ func handle(event:InputEvent):
 			Input.mouse_mode=previous_mouse
 		KEY_LEFT,KEY_RIGHT: select_school(school+(1 if key==KEY_RIGHT else -1))
 		KEY_UP,KEY_DOWN:
-			id=wrapi(id+(1 if key==KEY_DOWN else -1),group[1],group[2]+1)
+			id=list[posmod(list.find(id)+(1 if key==KEY_DOWN else -1),list.size())]
 			note=""
 		KEY_ENTER,KEY_KP_ENTER:
 			if not book.allowed(id): note="Reach %s first."%Book.realm_name(id)
 			else: note="Technique learned." if book.learn(id) else "Could not save changes."
 		KEY_L:
-			for n in range(1,Book.DATA.size()):
+			for n in Book.all():
 				if book.allowed(n): book.known[n]=true
 			note="Learned everything your realm allows." if book.save() else "Could not save changes."
 		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9: bind_slot(key-KEY_1)
 		KEY_R:
-			book.slots=[1,2,3,0,0,0,0,0,0]
+			book.slots=[1,0,0,0,0,0,0,0,0]
 			book.ready=1
-			note="Original palms equipped." if book.save() else "Could not save changes."
+			note="Quick keys cleared." if book.save() else "Could not save changes."
 	queue_redraw()
 
 func line(s:String,x:int,y:int,px:int,col:Color=PALE,width:=390):
@@ -88,7 +88,7 @@ func _draw():
 	draw_rect(Rect2(0,0,1200,720),Color("0c1922fc"))
 	draw_rect(Rect2(22,20,1156,680),Color("786346"),false,1)
 	line("Technique archive",52,78,36,GOLD)
-	line("DEBUG    /    %d of 120 learned"%book.known.size(),473,74,18,JADE)
+	line("DEBUG    /    %d of %d learned"%[book.known.size(),Book.all().size()],473,74,18,JADE)
 	line("B   Close",1070,72,17,DIM)
 	line("SCHOOLS",52,127,16,DIM)
 	line("TECHNIQUES",353,127,16,DIM)
@@ -98,8 +98,10 @@ func _draw():
 		if school==row: draw_rect(Rect2(44,146+row*30,280,29),Color("244241"))
 		line(g[0],53,167+row*30,17,g[3] if school==row else DIM,267)
 	var group:Array=Book.SCHOOLS[school]
-	for n in range(group[1],group[2]+1):
-		var y:int=146+(n-group[1])*30
+	var list:=Book.all(school)
+	for i in list.size():
+		var n:int=list[i]
+		var y:=146+i*30
 		if n==id: draw_rect(Rect2(340,y,396,29),Color("3b3830"))
 		var slot:=book.slots.find(n)
 		line(str(slot+1) if slot>=0 else ("+" if book.known.has(n) else "·"),352,y+21,18,JADE)
@@ -108,7 +110,7 @@ func _draw():
 	var entry:Array=Book.DATA[id]
 	line(entry[0],774,183,26,group[3],370)
 	line("Learned" if book.known.has(id) else "Unlearned",774,222,18,JADE if book.known.has(id) else GOLD)
-	line("%d qi     /     %.2f s cooldown"%[entry[3],entry[4]],774,266,20)
+	line("8% to 100% of your qi" if id==Book.PALM else "%d qi     /     %.2f s cooldown"%[entry[3],entry[4]],774,266,20)
 	line("Realm:  "+Book.realm_name(id),774,294,18,JADE if book.allowed(id) else RED)
 	draw_multiline_string(ThemeDB.fallback_font,Vector2(774,332),Book.EFFECTS[entry[2]],HORIZONTAL_ALIGNMENT_LEFT,357,19,-1,DIM)
 	for i in 2:
@@ -120,4 +122,4 @@ func _draw():
 		draw_rect(Rect2(x,602,120,48),Color("1b3337"))
 		line(str(i+1),int(x)+7,632,15,JADE,14)
 		if book.slots[i]>0: Fx.label(self,Book.DATA[book.slots[i]][0],Vector2(x+22,608),94,JADE)
-	line("← →   School       ↑ ↓   Technique       1 – 9   Put on quick key       R   Restore palms       Esc   Close",52,685,17,DIM,1090)
+	line("← →   School       ↑ ↓   Technique       1 – 9   Put on quick key       R   Clear quick keys       Esc   Close",52,685,17,DIM,1090)
