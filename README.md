@@ -122,3 +122,28 @@ The floor steps and lamp flicker are provided by the playground controller.
 
 After importing, run `godot --headless --script res://tests/settlements.gd`
 to check gateways, prop clearance and pavilion aisles in all four ranks.
+
+## Province biomes
+
+Select Main in main.tscn and set **Biome** before starting the game.
+Cangjiang is the default for Greenstream. Biome is independent of Settlement Rank.
+Select Small to see the regional palisade, gates and corner towers. Larger
+settlements retain their stone fortifications. The street plan and sky stay fixed.
+
+Each folder under assets/biomes contains two 128 × 144 tree billboards, a grass
+tuft, repeatable ground and a timber texture. regions.gd sets palettes and
+vegetation density. Bamboo walls use modelled sections and joints.
+
+| Province | Palisade | Trees |
+| --- | --- | --- |
+| Zhongzhou | Tall standards and ochre pennants | Elm and golden broadleaf |
+| Cangjiang | Lashed green bamboo | Willow and flowering cherry |
+| Donghai | Blunt weathered posts and rope | Shore pine and windswept tree |
+| Nanling | Tall spikes with vine wraps | Jungle broadleaf and palm |
+| Xichuan | Red timber and gold pennants | Golden broadleaf and cherry |
+| Xisha | Heavy sun-bleached stakes on stone | Oasis palm and thorn tree |
+| Beiyuan | Alternating stakes and blue pennants | Windswept tree and elm |
+| Xuebei | Snow-capped logs and rails | Spruce and birch |
+| Hedong | Iron spikes and riveted rails | Russet broadleaf and pine |
+
+The settlement smoke test runs all nine biomes at all four ranks.

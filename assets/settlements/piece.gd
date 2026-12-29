@@ -3,6 +3,9 @@ extends MeshInstance3D
 ## Six-metre modules. Each design shares one batched mesh across all instances.
 @export_enum("Palisade", "Town", "Citadel") var tier := 0
 @export_enum("Wall", "Corner", "Gate", "Tower", "Pagoda", "Scarlet", "Amber", "StoneLamp", "CityPavilion") var part := 0
+const Regions = preload("res://assets/biomes/regions.gd")
+@export var biome: Regions.Region = Regions.Region.CANGJIANG
+const R = Regions.Region
 const WOOD = preload("res://assets/walls/dark_wood.png")
 const STONE = preload("res://assets/walls/stone_bricks.png")
 const TILE = preload("res://assets/roofs/blue_roof_surface.png")
@@ -19,7 +22,7 @@ var bounds: Array[AABB] = []
 var turn := 0.0
 
 func _ready():
-	var key := part * 3 + tier
+	var key := part * 3 + tier + (biome * 32 if tier == 0 and part <= 3 else 0)
 	if not cache.has(key):
 		match part:
 			0: wall(6.0, 0.0)
@@ -126,13 +129,7 @@ func wall(length:float,x:float):
 	var depth:float = [.42,1.35,2.6][tier]
 	solid(Vector3(x,h/2,0),Vector3(length,h,depth))
 	if tier == 0:
-		for i in int(length*4):
-			var px := x-length/2+.125+i*.25
-			var tall := h+.07*sin(i*3.7)
-			box(Vector3(px,tall/2,0),Vector3(.245,tall,.27),Color.WHITE,WOOD)
-			drum(Vector3(px,tall,0),.165,.008,.38,Color("be8553"),4)
-		for y in [.52,2.1]:
-			box(Vector3(x,y,0),Vector3(length,.18,.4),BEAM)
+		palisade(length,x,h)
 		return
 	box(Vector3(x,h*.5,0),Vector3(length,h,depth),Color.WHITE if tier==1 else Color("98a7be"),STONE)
 	box(Vector3(x,.34,0),Vector3(length,.68,depth+.22),Color.WHITE,MOSS)
@@ -164,9 +161,11 @@ func pavilion(y:float,r:float,h:float):
 func tower():
 	var h:float = [3.2,5.3,9.0][tier]
 	var w:float = [2.0,3.0,4.3][tier]
-	box(Vector3(0,h/2,0),Vector3(w,h,w),Color.WHITE,WOOD if tier==0 else STONE)
+	box(Vector3(0,h/2,0),Vector3(w,h,w),Color.WHITE,timber() if tier==0 else STONE)
 	solid(Vector3(0,h/2,0),Vector3(w,h,w))
 	pavilion(h,w*.71,1.9)
+	if tier == 0:
+		box(Vector3(0,h-.3,0),Vector3(w+.08,.18,w+.08),Regions.pigment(Regions.TRIM[biome]))
 	if tier==2: pavilion(h+2.55,w*.53,1.65)
 
 func gate():
@@ -174,13 +173,15 @@ func gate():
 	for d in [-1,1]:
 		var p := Vector3(d*2.52,h/2,0)
 		var s := Vector3(.96,h,1.1+tier*.65)
-		box(p,s,Color.WHITE,WOOD if tier==0 else STONE)
+		box(p,s,Color.WHITE,timber() if tier==0 else STONE)
 		solid(p,s)
 		box(Vector3(d*2.08,h/2,0),Vector3(.22,h,s.z+.16),BEAM)
-	box(Vector3(0,h,0),Vector3(6,.48,1.4+tier*.7),BEAM)
-	box(Vector3(0,h-.23,0),Vector3(6,.07,1.5+tier*.7),GOLD)
+	box(Vector3(0,h,0),Vector3(6,.48,1.4+tier*.7),Regions.pigment(Regions.RAIL[biome]) if tier==0 else BEAM)
+	box(Vector3(0,h-.23,0),Vector3(6,.07,1.5+tier*.7),Regions.pigment(Regions.TRIM[biome]) if tier==0 else GOLD)
 	if tier==0:
 		box(Vector3(0,h+.34,0),Vector3(6.35,.24,1.9),Color.WHITE,TILE)
+		if biome == R.XUEBEI:
+			box(Vector3(0,h+.5,0),Vector3(6.4,.1,1.94),Regions.pigment(Regions.TRIM[biome]))
 	else:
 		pavilion(h+.3,2.6,1.65)
 		if tier==2: pavilion(h+2.7,1.92,1.4)
@@ -257,3 +258,71 @@ func city_pavilion():
 	roof(4.12,3.94,1.72)
 	pavilion(4.98,1.93,1.27)
 	drum(Vector3(0,7.3,0),.21,.01,1.06,GOLD)
+
+func timber() -> Texture2D:
+	return load("res://assets/"+Regions.path(biome,"timber"))
+
+func palisade(length:float, x:float, h:float):
+	var wood := timber()
+	var band := Regions.pigment(Regions.RAIL[biome])
+	var trim := Regions.pigment(Regions.TRIM[biome])
+	var count := int(length * [4,6,4,5,4,3,4,3,4][biome])
+	var step := length/count
+	for i in count:
+		var px := x-length*.5+(i+.5)*step
+		var tall := h+.08*sin(i*3.7)
+		var spike := .36
+		if biome == R.ZHONGZHOU:
+			tall += .22 if i%4==0 else 0.0
+		elif biome == R.CANGJIANG:
+			tall += .12*sin(i*1.52)
+			spike = .18
+		elif biome == R.DONGHAI:
+			tall += .15*cos(i*.92)
+			spike = .09
+		elif biome == R.NANLING:
+			tall += .17*sin(i*2.7)
+			spike = .51
+		elif biome == R.XICHUAN:
+			tall = h-.12 if i%6 else h+.24
+		elif biome == R.XISHA:
+			tall += .19*sin(i*1.81)
+			spike = .24
+		elif biome == R.BEIYUAN:
+			tall += .25 if i%2==0 else -.12
+		elif biome == R.XUEBEI:
+			spike = .22
+		elif biome == R.HEDONG:
+			spike = .44
+			tall = h
+		var shade := Color.WHITE.darkened(.05*(i%3))
+		if biome == R.CANGJIANG:
+			drum(Vector3(px,0,0),step*.55,step*.55,tall,shade*Color("83934f"),6)
+			for y in [.35,1.27,2.25]:
+				drum(Vector3(px,y,0),step*.59,step*.59,.05,band,6)
+		else:
+			box(Vector3(px,tall*.5,0),Vector3(step*.99,tall,.27),shade,wood)
+		var cap := Color("bd8950") if biome not in [R.HEDONG,R.XUEBEI,R.CANGJIANG] else trim
+		drum(Vector3(px,tall,0),step*.61,.007,spike,cap,4)
+		if biome==R.XUEBEI:
+			box(Vector3(px,tall,0),Vector3(step,.085,.31),trim)
+		if biome==R.NANLING and i%3==0:
+			box(Vector3(px,tall-.48,0),Vector3(.09,.82,.31),trim)
+	for y in [.54,2.06]:
+		box(Vector3(x,y,0),Vector3(length,.16,.38),band)
+		if biome in [R.CANGJIANG,R.DONGHAI,R.XUEBEI]:
+			box(Vector3(x,y+.10,0),Vector3(length,.055,.4),trim)
+		for j in int(length):
+			var px := x-length*.5+j+.5
+			if biome in [R.CANGJIANG,R.NANLING,R.DONGHAI,R.XISHA]:
+				for d in [-.055,.055]:
+					box(Vector3(px+d,y,0),Vector3(.046,.28,.41),trim)
+			else:
+				box(Vector3(px,y,0),Vector3(.085,.085,.41),trim)
+	if biome in [R.XISHA,R.HEDONG,R.XICHUAN]:
+		box(Vector3(x,.24,0),Vector3(length,.48,.42),Color("eac794") if biome==R.XISHA else Color.WHITE,STONE)
+	if biome in [R.BEIYUAN,R.XICHUAN,R.ZHONGZHOU]:
+		for side in [-1,1]:
+			var p := Vector3(x,2.14,side*.205)
+			face(p+Vector3(-.26,0,0),p+Vector3(.26,0,0),p+Vector3(.23,-.76,0),p+Vector3(-.23,-.76,0),trim)
+			face(p+Vector3(0,-.06,.002*side),p+Vector3(.16,-.32,.002*side),p+Vector3(0,-.62,.002*side),p+Vector3(-.16,-.32,.002*side),band)

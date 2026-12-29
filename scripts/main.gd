@@ -21,6 +21,8 @@ const CHARACTER_RADIUS := 0.5
 
 # The editor can preview all four settlement ranks on the same road plan.
 @export_enum("Small", "Medium", "Big", "Main") var settlement_rank := 0
+const Regions = preload("res://assets/biomes/regions.gd")
+@export var biome: Regions.Region = Regions.Region.CANGJIANG
 const HALL := Vector3(-10,0,-24.4)
 
 var world: Node3D
@@ -238,6 +240,7 @@ const KIT := "res://assets/settlements/"
 func _piece(kind: String, pos: Vector3, angle := 0.0, span := 1.0) -> MeshInstance3D:
 	var scene := load(KIT + kind + ".tscn") as PackedScene
 	var piece := scene.instantiate() as MeshInstance3D
+	piece.set("biome", biome)
 	piece.position = pos
 	piece.rotation.y = angle
 	piece.scale.x = span
@@ -329,7 +332,7 @@ func _build_world() -> void:
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(280, 280)
-	plane.material = _asset_mat("ground/grass.png", Vector2(100, 100))
+	plane.material = _asset_mat(Regions.path(biome,"ground"), Vector2(100, 100))
 	ground.mesh = plane
 	world.add_child(ground)
 	# packed-earth crossroads streets, slightly above the grass
@@ -356,7 +359,7 @@ func _build_world() -> void:
 		var field := MeshInstance3D.new()
 		var fp := PlaneMesh.new()
 		fp.size = Vector2(38, 17)
-		fp.material = _mat(field_cols[i % field_cols.size()])
+		fp.material = _mat(Regions.pigment(Regions.GRASS[biome]).lerp(field_cols[i % field_cols.size()],.38))
 		field.mesh = fp
 		field.position = Vector3(fx, 0.02, 38.0 + float(i / 2) * 18.0)
 		world.add_child(field)
@@ -383,53 +386,68 @@ func _crowded(x: float, z: float, radius: float) -> bool:
 			return true
 	return false
 
+const FEATURE_TREES := [Vector3(-13.8, 0, 20.6), Vector3(13.8, 0, 20.6), Vector3(18, 0, -7),
+			Vector3(-14.2, 0, 7.6)]
+const ROCKS := [Vector3(-26, 0, -6), Vector3(24, 0, 8), Vector3(-17, 0, 28),
+			Vector3(18, 0, -27), Vector3(27, 0, -20)]
+
+func _reserved_tree_spot(x:float,z:float) -> bool:
+	for p in FEATURE_TREES + ROCKS:
+		if Vector2(x,z).distance_to(Vector2(p.x,p.z)) < 2.0:
+			return true
+	return false
+
 func _build_nature() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var tree_kinds := ["nature/pine_tree.png", "nature/broadleaf_tree.png",
-		"nature/pine_tree.png", "nature/cherry_blossom_tree.png"]
+	var primary := Regions.path(biome,"tree_a")
+	var secondary := Regions.path(biome,"tree_b")
+	var tuft := Regions.path(biome,"tuft")
+	var tree_kinds := [primary,secondary,primary,primary,secondary]
+	var arid := biome in [Regions.Region.XISHA,Regions.Region.BEIYUAN]
 	# Distant tree lines flanking the road to the horizon.
-	for i in 16:
+	for i in range(0,16,3 if arid else 1):
 		var tz := 36.0 + float(i) * 4.5
 		_sprite(world, tree_kinds[i % tree_kinds.size()],
 			Vector3(-7.5 - float(i % 3) * 2.0, 0, tz), 6.0, i % 2 == 0)
 		_sprite(world, tree_kinds[(i + 1) % tree_kinds.size()],
 			Vector3(7.5 + float(i % 3) * 2.0, 0, tz + 2.0), 6.0, i % 2 == 1)
 	# nature billboards: trees, bamboo, bushes, rocks
-	for i in 52:
+	for i in Regions.TREE_COUNT[biome]:
 		var x := rng.randf_range(-54.0, 54.0)
 		var z := rng.randf_range(-54.0, 54.0)
 		if absf(x) < 9.0 or absf(z - 2.0) < 7.0:
 			continue
 		if absf(x) < 27.0 and absf(z) < 25.0 and rng.randf() < 0.68:
 			continue
-		if _near_building(x, z, 2.5) or _crowded(x,z,.55):
+		if _near_building(x, z, 2.5) or _crowded(x,z,.55) or _reserved_tree_spot(x,z):
 			continue
 		_sprite(world, tree_kinds[i % tree_kinds.size()], Vector3(x, 0, z),
 			rng.randf_range(5.0, 7.0), i % 2 == 0, 0.45)
 	for spot in [Vector3(-21, 0, -20), Vector3(21, 0, -18), Vector3(-23, 0, 11),
 			Vector3(23, 0, 17), Vector3(-19, 0, -26), Vector3(20, 0, 20)]:
-		for j in 4:
+		for j in (4 if biome in [Regions.Region.CANGJIANG, Regions.Region.NANLING] else 1):
 			var p: Vector3 = spot + Vector3(rng.randf_range(-1.2, 1.2), 0, rng.randf_range(-1.2, 1.2))
-			if _near_building(p.x,p.z,.7) or _crowded(p.x,p.z,.33):
+			if _near_building(p.x,p.z,.7) or _crowded(p.x,p.z,.33) or _reserved_tree_spot(p.x,p.z):
 				continue
-			_sprite(world, "nature/bamboo.png", p,
+			var grove := "nature/bamboo.png" if biome in [Regions.Region.CANGJIANG,Regions.Region.NANLING] else primary
+			_sprite(world, grove, p,
 				rng.randf_range(4.0, 5.2), j % 2 == 0, 0.30)
-	for spot in [Vector3(-13.8, 0, 20.6), Vector3(13.8, 0, 20.6), Vector3(18, 0, -7),
-			Vector3(-14.2, 0, 7.6)]:
-		_sprite(world, "nature/cherry_blossom_tree.png", spot, 5.6, false, 0.45)
-	for i in 26:
-		var x := rng.randf_range(-40.0, 40.0)
-		var z := rng.randf_range(-40.0, 40.0)
-		if absf(x) < 5.0 or absf(z - 2.0) < 4.5:
+	for spot in FEATURE_TREES:
+		_sprite(world, secondary, spot, 5.6, false, 0.45)
+	for i in Regions.TUFT_COUNT[biome]:
+		var x := rng.randf_range(-31.0, 31.0)
+		var z := rng.randf_range(-31.0, 25.0)
+		if absf(x) < 3.25 or absf(z - 2.0) < 3.0 or (absf(x)<7.8 and absf(z-.5)<6.8):
 			continue
 		if _near_building(x, z, 1.0) or _crowded(x,z,.65):
 			continue
-		var bush: String = ["nature/green_bush.png", "nature/red_flower_bush.png",
-			"nature/white_flowers.png"][i % 3]
-		_sprite(world, bush, Vector3(x, 0, z), rng.randf_range(0.8, 1.25), i % 2 == 0)
-	for spot in [Vector3(-26, 0, -6), Vector3(24, 0, 8), Vector3(-17, 0, 28),
-			Vector3(18, 0, -27), Vector3(27, 0, -20)]:
+		if i % 5 == 0 and biome in [Regions.Region.CANGJIANG,Regions.Region.ZHONGZHOU,Regions.Region.NANLING,Regions.Region.XICHUAN]:
+			var bush: String = ["nature/green_bush.png","nature/red_flower_bush.png","nature/white_flowers.png"][i%3]
+			_sprite(world, bush, Vector3(x,0,z),rng.randf_range(.8,1.25), i%2==0)
+		else:
+			_sprite(world, tuft, Vector3(x,0,z),rng.randf_range(.32,.68),i%2==0)
+	for spot in ROCKS:
 		_sprite(world, "nature/rock_formation.png", spot, 2.6, false, 1.0)
 
 ## Closed 3D house: plaster walls, cropped door/window panels flush on the

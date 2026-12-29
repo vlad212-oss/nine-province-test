@@ -12,9 +12,11 @@ func check(ok: bool, message: String):
 		failures += 1
 
 func run():
-	for rank in 4:
+	for combination in 36:
+		var rank := combination % 4
 		var game = load("res://main.tscn").instantiate()
 		game.settlement_rank = rank
+		game.biome = floori(combination / 4.0)
 		root.add_child(game)
 		await process_frame
 		game._dismiss_title()
