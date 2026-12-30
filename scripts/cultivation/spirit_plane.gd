@@ -263,6 +263,9 @@ func travel(dt:float):
 	# A menu took over the keyboard while F was down.
 	if charge>0 and not keys.has(KEY_F): let_go()
 	qi=minf(max_qi()-charge,qi+11*dt)
+	if book.debug:
+		timers.fill(0)
+		qi=max_qi()-charge
 	if charge>0:
 		var more:=minf(minf(max_qi()/Book.CHARGE_TIME*dt,qi),max_qi()-charge)
 		qi-=more

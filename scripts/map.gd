@@ -2282,6 +2282,15 @@ func _refresh_help() -> void:
 	else:
 		help_label.text = "FREE CAM  B spells · WASD fly · mouse look · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · C cultivate · F2 FPS"
 
+## F3: try out every spell. Not during a real breakthrough.
+func _toggle_debug():
+	if cultivation.attempting(): return
+	magic.let_go()
+	spellbook.book.set_debug(not spellbook.book.debug)
+	magic.say("Debug on: every spell is free" if spellbook.book.debug else "Debug off",1.5)
+	if cast_menu.visible: cast_menu.fill()
+	spellbook.queue_redraw()
+
 func _nearest_town(pos: Vector3) -> String:
 	var best := ""
 	var best_d := 1e18
@@ -2295,6 +2304,9 @@ func _nearest_town(pos: Vector3) -> String:
 # ---------------------------------------------------------------- input ---
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F3:
+		_toggle_debug()
+		return
 	if spellbook.visible:
 		spellbook.handle(event)
 		return

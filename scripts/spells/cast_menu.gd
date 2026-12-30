@@ -38,7 +38,7 @@ func close():
 	Input.mouse_mode=previous_mouse
 
 func fill():
-	ids=book.learned(school)
+	ids=book.choices(school)
 	at=0
 	top=0
 	queue_redraw()
@@ -59,7 +59,7 @@ func change_school(step:int):
 	# Skip schools without a learned spell.
 	for i in Book.SCHOOLS.size()+1:
 		school=wrapi(school+step,-1,Book.SCHOOLS.size())
-		if not book.learned(school).is_empty(): break
+		if not book.choices(school).is_empty(): break
 	fill()
 
 func ready_spell():
@@ -89,7 +89,7 @@ func handle(event:InputEvent):
 						ready_spell()
 					elif SCHOOLS.has_point(p):
 						var pick:=int((p.y-SCHOOLS.position.y)/28)-1
-						if not book.learned(pick).is_empty():
+						if not book.choices(pick).is_empty():
 							school=pick
 							fill()
 		return
@@ -117,13 +117,13 @@ func _draw():
 	draw_rect(Rect2(76,52,1048,574),Color("0d1b25f2"))
 	draw_rect(Rect2(76,52,1048,574),Color("a98a55"),false,2)
 	Fx.text(self,"Choose a spell",Vector2(98,96),400,30,Fx.GOLD)
-	Fx.text(self,"Time stands still     ·     %d learned"%book.known.size(),Vector2(700,94),404,17,Fx.CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
+	Fx.text(self,"Debug (F3)     ·     all %d spells"%ids.size() if book.debug and school<0 else ("Debug (F3)" if book.debug else "Time stands still     ·     %d learned"%book.known.size()),Vector2(700,94),404,17,Fx.CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
 	Fx.text(self,"SCHOOL",Vector2(104,130),180,14,Fx.DIM)
 	for i in range(-1,Book.SCHOOLS.size()):
 		var y:=SCHOOLS.position.y+(i+1)*28
 		var tint:Color=Fx.PALE if i<0 else Book.SCHOOLS[i][3]
 		if i==school: draw_rect(Rect2(SCHOOLS.position.x,y,SCHOOLS.size.x,27),Color("284546"))
-		var some:=not book.learned(i).is_empty()
+		var some:=not book.choices(i).is_empty()
 		Fx.text(self,"All schools" if i<0 else Book.SCHOOLS[i][0],Vector2(104,y+19),190,16,tint if some else Color(Fx.DIM,.4))
 	Fx.text(self,"SPELL",Vector2(330,130),180,14,Fx.DIM)
 	Fx.text(self,"QI",Vector2(700,130),70,14,Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)

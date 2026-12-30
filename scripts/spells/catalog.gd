@@ -221,7 +221,24 @@ static func realm_name(id:int) -> String:
 
 ## Whether your realm is high enough to learn and cast a spell.
 func allowed(id:int) -> bool:
-	return path==null or path.realm>=realm_of(id)
+	return debug or path==null or path.realm>=realm_of(id)
+
+## For trying spells out: all of them are open, and nothing is saved.
+var debug:=false
+var kept:=[]   # your own spells, quick keys and readied spell meanwhile
+
+func set_debug(on:bool):
+	if on==debug: return
+	debug=on
+	if on: kept=[known.duplicate(),slots.duplicate(),ready]
+	else:
+		known=kept[0]
+		slots=kept[1]
+		ready=kept[2]
+
+## The spells to choose from: learned ones, or every one when debugging.
+func choices(school:=-1) -> Array:
+	return all(school) if debug else learned(school)
 
 var known:Dictionary={1:true}
 const SLOTS:=9
@@ -248,6 +265,7 @@ func restore():
 	ready=chosen if chosen is int and known.has(chosen) else 1
 
 func save() -> bool:
+	if debug: return true
 	var cfg:=ConfigFile.new()
 	cfg.set_value("spells","known",known.keys())
 	cfg.set_value("spells","slots",slots)
@@ -261,7 +279,7 @@ func learn(id:int) -> bool:
 	return save()
 
 func equip(id:int,slot:int) -> bool:
-	if not known.has(id) or slot<0 or slot>=SLOTS: return false
+	if not (debug or known.has(id)) or slot<0 or slot>=SLOTS: return false
 	var previous:=slots.find(id)
 	if previous>=0: slots[previous]=slots[slot]
 	slots[slot]=id
@@ -271,8 +289,12 @@ func equip(id:int,slot:int) -> bool:
 func select(slot:int):
 	if slots[slot]>0: ready=slots[slot]
 
-## Next filled quick key, for the mouse wheel.
+## Next filled quick key, for the mouse wheel. Every spell when debugging.
 func cycle(step:int):
+	if debug:
+		var every:=all()
+		ready=every[posmod(every.find(ready)+step,every.size())]
+		return
 	var at:=slots.find(ready)
 	for i in SLOTS:
 		at=posmod(at+step,SLOTS)
