@@ -82,3 +82,30 @@ func draw_arc(p:Vector2,r:float,from:float,to:float,count:int,col:Color,width:=1
 		var next:=Vector2.from_angle(lerpf(from,to,float(i)/(count-1)))
 		_quad(p+last*(r+width*.5),p+next*(r+width*.5),p+next*(r-width*.5),p+last*(r-width*.5),col)
 		last=next
+
+func draw_rect(rect:Rect2,col:Color):
+	var a:=rect.position
+	var c:=rect.end
+	_quad(a,Vector2(c.x,a.y),c,Vector2(a.x,c.y),col)
+
+## The orbit lies in a tilted world-space plane. Split back and front
+## halves so the transparent core can be drawn between them.
+func orbit(p:Vector2,r:float,phase:float,tilt:float,tint:Color,front:bool):
+	var start:=0.0 if front else PI
+	var axis:=right*cos(phase)+down*sin(phase)
+	var transverse:=down*cos(phase)-right*sin(phase)
+	var toward:=camera.global_basis.z*right.length()
+	var centre:=origin+right*p.x+down*p.y
+	var last:=centre+axis*cos(start)*r
+	var last_edge:=last+axis*cos(start)*2.5
+	for i in range(1,33):
+		var angle:=start+i*PI/32
+		var radial:=axis*cos(angle)+(transverse*cos(tilt)+toward*sin(tilt))*sin(angle)
+		var next:=centre+radial*r
+		var edge:=next+radial*(2.5+1.6*sin(angle*3+phase*4))
+		var glow:=tint.lerp(Color.WHITE,.55*pow(maxf(0.0,cos(angle-phase*2)),8))
+		for point in [last,last_edge,edge,last,edge,next]:
+			points.append(point)
+			colours.append(Color(glow,.91 if front else .32))
+		last=next
+		last_edge=edge

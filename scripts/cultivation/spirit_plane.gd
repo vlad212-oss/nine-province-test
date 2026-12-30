@@ -63,7 +63,10 @@ func movement() -> Vector2:
 const Book=preload("res://scripts/spells/catalog.gd")
 const Fx=preload("res://scripts/spells/spell_fx.gd")
 var book:=Book.new()
-var pulse_color:=CYAN
+var bursts:Array=[]
+var pulse_id:=Book.PALM
+var pulse_q:=0.0
+var decoy_id:=Book.PALM
 var pulse:=0.0
 var reflect:=0.0
 var rebirth:=0.0
@@ -148,7 +151,8 @@ func release():
 	charge=0
 	if health<=0 or arena==null: return
 	timers[Book.PALM]=palm.wait
-	pulse_color=Book.SCHOOLS[0][3]
+	pulse_id=Book.PALM
+	pulse_q=palm.size
 	pulse=lerpf(.12,.36,palm.size)
 	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
 	var start:=arena.point(player,preload("res://scripts/player_scale.gd").PALM+height)+dir*.8
@@ -180,7 +184,8 @@ func cast():
 	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
 	feedback=row[0]
 	message_time=.52
-	pulse_color=Book.SCHOOLS[row[1]][3]
+	pulse_id=id
+	pulse_q=Fx.Art.level(row[3])
 	pulse=.36
 	if effect in ["sacrifice","fury"]: health-=1
 	match effect:
@@ -192,6 +197,7 @@ func cast():
 		"haste": haste=6
 		"fury","sight": boost=8 if effect=="fury" else 6
 		"decoy":
+			decoy_id=id
 			decoy=player
 			distraction=4
 		"heal": health=mini(5,health+1+int(power/35.0))
@@ -271,6 +277,9 @@ func travel(dt:float):
 		qi-=more
 		charge+=more
 	pulse=maxf(0,pulse-dt)
+	for j in range(bursts.size()-1,-1,-1):
+		bursts[j][1]+=dt
+		if bursts[j][1]>=.45: bursts.remove_at(j)
 	reflect=maxf(0,reflect-dt)
 	distraction=maxf(0,distraction-dt)
 	slow=maxf(0,slow-dt)
@@ -310,6 +319,8 @@ func travel(dt:float):
 			if p.distance_to(center)<pr.get("reach",row[7]) and prev.distance_to(center)<closest:
 				victim=s
 				closest=prev.distance_to(center)
+		if victim!=null or pr.pos.y<0:
+			bursts.append([pr.pos,0.0,Book.SCHOOLS[row[1]][3],Fx.detail(pr)])
 		if victim!=null:
 			var power:int=pr.get("power",row[5])
 			if effect in ["fan","burnfan"]: power=ceili(power*.46)
@@ -395,10 +406,12 @@ func paint(ui):
 	if arena==null: return
 	ui.draw_texture_rect(arena.get_texture(),Rect2(0,0,1200,720),false)
 	canvas.begin(camera)
+	Fx.mantle(canvas,pulse,pulse_id,pulse_q)
 	for pr in shots: Fx.shot(canvas,time,pr)
-	if distraction>0: Fx.decoy(canvas,arena.point(decoy,1.2))
+	if distraction>0: Fx.decoy(canvas,arena.point(decoy,1.2),decoy_id,time)
+	for b in bursts: Fx.burst(canvas,b[0],b[1]/.45,b[2],1.3,b[3])
 	canvas.finish()
-	if pulse>0: ui.circle(Vector2(600,360),20+(.36-pulse)*620,Color(pulse_color,pulse*2),4)
+	if pulse>0: Fx.release_flash(ui,pulse,pulse_id,pulse_q)
 	for s in foes:
 		var head:=arena.point(s.pos,2.8 if s.leader else 2.25)
 		var sp:=_to_screen(head)

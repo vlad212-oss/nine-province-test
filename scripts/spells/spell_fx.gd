@@ -48,118 +48,78 @@ static func label(ui,s:String,p:Vector2,width:float,col:Color):
 	text(ui," ".join(words.slice(0,cut)),p+Vector2(0,16),width,12,col,HORIZONTAL_ALIGNMENT_LEFT,8)
 	text(ui," ".join(words.slice(cut)),p+Vector2(0,30),width,12,col,HORIZONTAL_ALIGNMENT_LEFT,8)
 
-## What you see while holding F: the palm grows and a ring fills up.
+const Art=preload("res://scripts/spells/qi_art.gd")
+
+static func detail(pr:Dictionary)->float:
+	return pr.get("size",0.0) if pr.skill==Book.PALM else Art.level(Book.DATA[pr.skill][3])
+
 static func charge(ui,spent:float,pool:float,time:float):
-	var size:float=Book.palm(spent,pool).size
-	hand(ui,Vector2(600,492),lerpf(12,34,size)+size*1.5*sin(time*18),size,time)
-	ui.draw_arc(Vector2(600,360),24,-PI/2,-PI/2+TAU*size,64,GOLD if size>=1 else CYAN,4,true)
+	var q:float=Book.palm(spent,pool).size
+	Art.core(ui,Vector2(600,492),lerpf(16,39,q),0,Book.SCHOOLS[0][3],q,time,false)
+	for i in ceili(32*q):
+		Art.dot_pixel(ui,Vector2(600,360)+Vector2.from_angle(-PI/2+i*TAU/32)*24,2.4,GOLD if q>=1 else CYAN,q)
 
-## Everything below is drawn on an fx_canvas, inside the 3D world.
+static func release_flash(ui,left:float,id:int,q:float):
+	var c:Color=Book.SCHOOLS[Book.DATA[id][1]][3]
+	var age:=1.0-left/.36
+	var r:=20+age*220
+	var p:=Vector2(600,360)
+	Art.ring(ui,p,r,4,Color(c,left*2),q)
+	for j in 4:
+		var pos:=p+Vector2.from_angle(j*PI*.5+PI*.25+age*q)*r
+		Art.glyph(ui,Book.DATA[id][1],pos,15+8*q,Color(c,left*2.7),q,age)
+
 static func shot(canvas,time:float,pr:Dictionary):
-	if pr.skill==Book.PALM: palm(canvas,time,pr)
-	else: spell(canvas,time,pr)
+	var camera:Camera3D=canvas.camera
+	if camera.is_position_behind(pr.pos): return
+	var q:=detail(pr)
+	var school:int=Book.DATA[pr.skill][1]
+	var tint:Color=Book.SCHOOLS[school][3]
+	var dist:=maxf(1.2,camera.global_position.distance_to(pr.pos))
+	var r:=clampf(190*(1+q)/dist,6,78)
+	if pr.skill==Book.PALM: r=clampf(245*pr.reach/dist,7,175)
+	for j in pr.trail.size():
+		var at:Vector3=pr.trail[j]
+		if camera.is_position_behind(at): continue
+		canvas.at(at)
+		var tail:Vector2=canvas.spot(at)
+		var f:float=1.0-float(j)/pr.trail.size()
+		if q<.53:
+			Art.dot_pixel(canvas,tail,r*.25*f,Color(tint,.44*f),q)
+		else:
+			canvas.draw_circle(tail,r*.48*f,Color(tint,.24*f))
+			for side in [-1,1]:
+				var wisp:Vector2=Vector2.from_angle(time*7-j*.8)*side*r*.68*f
+				canvas.draw_circle(tail+wisp,1+r*.06*f,Color(tint.lightened(.5),.7*f))
+	canvas.at(pr.pos)
+	Art.core(canvas,canvas.spot(pr.pos),r,school,tint,q,time,true)
 
-## The flash where a spell lands. age runs from 0 to 1.
-static func burst(canvas,pos:Vector3,age:float,col:Color,strength:float):
+static func burst(canvas,pos:Vector3,age:float,col:Color,strength:float,q:float):
 	if canvas.camera.is_position_behind(pos): return
 	canvas.at(pos,.35)
 	var p:Vector2=canvas.spot(pos)
-	var reach:=clampf(420*strength/maxf(1,canvas.camera.position.distance_to(pos)),8,150)
-	canvas.draw_arc(p,reach*(.3+age),0,TAU,40,Color(col,1-age),4)
-	canvas.draw_circle(p,reach*.45*(1-age),Color(col,.4*(1-age)))
+	var r:=clampf(420*strength/maxf(1,canvas.camera.global_position.distance_to(pos)),8,150)
+	Art.ring(canvas,p,r*(.3+age),4,Color(col,1-age),q)
+	if q>=.53:
+		canvas.draw_circle(p,r*.5*(1-age),Color(col,.5*(1-age)))
+		for front in [false,true]: canvas.orbit(p,r*(.4+age),age*3,1.1,col,front)
+	for j in 8+int(q*13):
+		var ray:=Vector2.from_angle(j*2.4)*r*age*(1.15+.45*sin(j*4.0))
+		Art.dot_pixel(canvas,p+ray,r*.07*(1-age),Color(col.lightened(.4),1-age),q)
 
-static func decoy(canvas,pos:Vector3):
+static func decoy(canvas,pos:Vector3,id:int,time:float):
 	if canvas.camera.is_position_behind(pos): return
 	canvas.at(pos)
-	spark(canvas,canvas.spot(pos),clampf(160/maxf(1,canvas.camera.position.distance_to(pos)),5,40),CYAN)
+	var school:int=Book.DATA[id][1]
+	var r:=clampf(180/maxf(1,canvas.camera.global_position.distance_to(pos)),9,40)
+	Art.core(canvas,canvas.spot(pos),r,school,Book.SCHOOLS[school][3],Art.level(Book.DATA[id][3]),time,true)
 
-static func palm(overlay,time:float,pr:Dictionary) -> void:
-	var camera:Camera3D=overlay.camera
-	var pos: Vector3 = pr["pos"]
-	if camera.is_position_behind(pos):
-		return
-	var sk: float = 1.0 + 2.0 * pr["size"]
-	var dist := maxf(1.2, camera.position.distance_to(pos))
-	var base: float = 32.0 * pr["reach"]
-	var r := clampf(base * 9.0 / dist, 7.0, 260.0)
-	var sp:Vector2 = overlay.spot(pos)
-	# smooth trail
-	var trail: Array = pr["trail"]
-	for i in trail.size():
-		var tp: Vector3 = trail[i]
-		if camera.is_position_behind(tp):
-			continue
-		overlay.at(tp)
-		var tsp:Vector2 = overlay.spot(tp)
-		var f := 1.0 - float(i) / float(maxi(1, trail.size()))
-		overlay.draw_circle(tsp, r * 0.75 * f,
-			Color(0.45, 0.8, 1.0, 0.16 * f * sk))
-	overlay.at(pos)
-	hand(overlay, sp, r, pr["size"], time)
-
-## A glowing handprint. size runs from 0, a tap, to 1, all your qi.
-static func hand(overlay, sp: Vector2, r: float, size: float, time: float) -> void:
-	var scale_ui:Vector2=overlay.size/Vector2(1200,720)
-	var sk := 1.0 + 2.0 * size
-	# outer glow — larger with more qi
-	for ring in 4:
-		var rr := r * (1.9 - float(ring) * 0.32)
-		overlay.draw_circle(sp, rr,
-			Color(0.4, 0.78, 1.0, 0.05 + 0.035 * sk))
-	# the palm itself: a glowing handprint, fingers up
-	var palm_col := Color(0.82, 0.96, 1.0, 0.95)
-	var core_col := Color(1.0, 1.0, 1.0, 0.98)
-	# fingers: four long, thumb to the side
-	var finger_len := [0.78, 1.0, 1.08, 0.92]
-	for i in 4:
-		var fx := sp.x + (float(i) - 1.5) * r * 0.34
-		var top: float = sp.y - r * (0.55 + finger_len[i] * 0.75)
-		overlay.draw_line(Vector2(fx, sp.y - r * 0.25), Vector2(fx, top),
-			palm_col, r * 0.3, true)
-		overlay.draw_circle(Vector2(fx, top), r * 0.15, palm_col)
-	# thumb
-	overlay.draw_line(sp + Vector2(-r * 0.42, r * 0.18),
-		sp + Vector2(-r * 0.95, -r * 0.42), palm_col, r * 0.3, true)
-	overlay.draw_circle(sp + Vector2(-r * 0.95, -r * 0.42), r * 0.15, palm_col)
-	# palm pad
-	overlay.draw_set_transform(sp*scale_ui, 0.0, scale_ui*Vector2(1.0, 1.18))
-	overlay.draw_circle(Vector2.ZERO, r * 0.62, palm_col)
-	overlay.draw_circle(Vector2.ZERO, r * 0.38, core_col)
-	overlay.draw_set_transform(Vector2.ZERO, 0.0, scale_ui)
-	# rotating qi rings for a charged palm
-	if size >= .3:
-		var rr := r * (1.45 + 0.12 * sin(time * 9.0))
-		overlay.draw_arc(sp, rr, time * 2.6, time * 2.6 + TAU * 0.82, 64,
-			Color(0.65, 0.92, 1.0, 0.85), 3.0 + sk, true)
-	if size >= .8:
-		var rr2 := r * 1.85
-		overlay.draw_arc(sp, rr2, -time * 1.7, -time * 1.7 + TAU * 0.7, 72,
-			Color(1.0, 0.9, 0.6, 0.8), 4.0, true)
-
-
-
-static func spell(ui,time:float,pr:Dictionary) -> void:
-	var camera:Camera3D=ui.camera
-	if camera.is_position_behind(pr.pos): return
-	var id:int=pr.skill
-	var school:Array=Book.SCHOOLS[Book.DATA[id][1]]
-	var tint:Color=school[3]
-	var rank:float=float(id-school[1])/(school[2]-school[1])
-	var grid:=lerpf(3,1,rank)
-	var point:Vector2=ui.spot(pr.pos).snapped(Vector2.ONE*grid)
-	var radius:=clampf(175*(1+rank)/maxf(1,camera.position.distance_to(pr.pos)),5,75)
-	for j in pr.trail.size():
-		if camera.is_position_behind(pr.trail[j]): continue
-		ui.at(pr.trail[j])
-		var tail:Vector2=ui.spot(pr.trail[j]).snapped(Vector2.ONE*grid)
-		ui.draw_line(point,tail,Color(tint,.34),radius/(2+j))
-		point=tail
-	ui.at(pr.pos)
-	point=ui.spot(pr.pos)
-	spark(ui,point,radius*.48,tint)
-	var count:=int(5+rank*34)
-	ui.draw_arc(point,radius,time*4,time*4+TAU*.86,count,tint,3,rank>.4)
-	if Book.DATA[id][1]==1:
-		ui.draw_line(point-Vector2(radius*.8,radius),point+Vector2(radius*.8,radius),PALE,4)
-	else:
-		ui.draw_arc(point,radius*1.38,-time*5,-time*5+PI,count,Color(tint,.65),2)
+## A personal spell (ward, heal, movement) has no travelling projectile.
+static func mantle(canvas,left:float,id:int,q:float):
+	if left<=0 or q<.53: return
+	var camera:Camera3D=canvas.camera
+	canvas.at(camera.global_position-camera.global_basis.z*1.6)
+	var age:=1.0-left/.36
+	var colour:Color=Book.SCHOOLS[Book.DATA[id][1]][3]
+	for front in [false,true]:
+		canvas.orbit(Vector2(600,360),40+age*134,age*2,1.05,colour,front)

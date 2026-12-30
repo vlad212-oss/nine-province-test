@@ -21,7 +21,7 @@ var thickness:=2.0    # qi gathered per second where you sit
 var unsaved:=0.0
 var timers:=PackedFloat32Array()
 var shots:Array=[]
-var bursts:Array=[]   # [position, age, colour, size]
+var bursts:Array=[]   # [position, age, colour, size, detail]
 var dummies:Dictionary={}   # town index -> Array of Dummy
 var near:Array=[]
 var scan:=0.0
@@ -34,6 +34,9 @@ var slow:=0.0
 var haste:=0.0
 var decoy_time:=0.0
 var decoy:=Vector3.ZERO
+var pulse_id:=Book.PALM
+var pulse_q:=0.0
+var decoy_id:=Book.PALM
 var pulse:=0.0
 var pulse_colour:=Fx.CYAN
 var feedback:=""
@@ -160,6 +163,8 @@ func reset():
 	let_go()
 	shots.clear()
 	bursts.clear()
+	pulse=0
+	decoy_time=0
 	canvas.begin(g.camera)
 	canvas.finish()
 
@@ -225,6 +230,8 @@ func release():
 	charge=0
 	timers[Book.PALM]=palm.wait
 	pulse_colour=Book.SCHOOLS[0][3]
+	pulse_id=Book.PALM
+	pulse_q=palm.size
 	pulse=lerpf(.12,.36,palm.size)
 	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,g.pitch).rotated(Vector3.UP,g.yaw)
 	var from:Vector3=g.player_pos+Vector3.UP*preload("res://scripts/player_scale.gd").PALM
@@ -264,6 +271,8 @@ func cast():
 	timers[id]=row[4]
 	say(row[0],.8)
 	pulse_colour=Book.SCHOOLS[row[1]][3]
+	pulse_id=id
+	pulse_q=Fx.Art.level(row[3])
 	pulse=.36
 	if effect in ["fury","sacrifice"]: health-=1
 	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,g.pitch).rotated(Vector3.UP,g.yaw)
@@ -278,6 +287,7 @@ func cast():
 		"fury": boost=8
 		"sight": boost=6
 		"decoy":
+			decoy_id=id
 			decoy=g.player_pos+Vector3.UP*1.2
 			decoy_time=4
 		"heal": health=minf(max_health(),health+1+int(power/35.0))
@@ -307,7 +317,7 @@ func _blink(dir:Vector2,power:int,through:bool):
 	var to:=from+dir*(5+power*.35)
 	var spot:Vector2=g.push_out(to) if through else g.slide(from,to)
 	if through and g.overlap(spot)>.02: spot=g.slide(from,to)
-	bursts.append([g.player_pos+Vector3.UP,0.0,pulse_colour,1.4])
+	bursts.append([g.player_pos+Vector3.UP,0.0,pulse_colour,1.4,pulse_q])
 	var ground:float=g.walk_height(spot.x,spot.y)
 	g.player_pos=Vector3(spot.x,maxf(ground,g.player_pos.y) if not g.on_ground else ground,spot.y)
 
@@ -364,9 +374,10 @@ func tick(dt:float):
 ## Draws the effects into the world, where walls and hills can hide them.
 func paint():
 	canvas.begin(g.camera)
+	Fx.mantle(canvas,pulse,pulse_id,pulse_q)
 	for pr in shots: Fx.shot(canvas,time,pr)
-	for b in bursts: Fx.burst(canvas,b[0],b[1]/.45,b[2],b[3])
-	if decoy_time>0: Fx.decoy(canvas,decoy)
+	for b in bursts: Fx.burst(canvas,b[0],b[1]/.45,b[2],b[3],b[4])
+	if decoy_time>0: Fx.decoy(canvas,decoy,decoy_id,time)
 	canvas.finish()
 
 ## Shots start just ahead of you, unless a wall is that close.
@@ -390,28 +401,28 @@ func _fly(pr:Dictionary,dt:float) -> bool:
 		var next:Vector3=pr.pos+pr.vel*dt/steps
 		room-=pr.pos.distance_to(next)
 		if room<=0:
-			bursts.append([wall,0.0,Book.SCHOOLS[row[1]][3],1.0])
+			bursts.append([wall,0.0,Book.SCHOOLS[row[1]][3],1.0,Fx.detail(pr)])
 			return true
 		for dummy in near:
 			if dummy.down<=0 and next.distance_to(dummy.centre())<pr.get("reach",row[7]) and g.in_sight(next,dummy.centre()):
-				_land(dummy,row,next,pr.get("power",row[5]))
+				_land(dummy,row,next,pr.get("power",row[5]),Fx.detail(pr))
 				return true
 		pr.pos=next
 		if next.y<g.height_at(next.x,next.z) or g.solid_at(next):
-			bursts.append([next,0.0,Book.SCHOOLS[row[1]][3],1.0])
+			bursts.append([next,0.0,Book.SCHOOLS[row[1]][3],1.0,Fx.detail(pr)])
 			return true
 	return pr.life<=0
 
-func _land(dummy,row:Array,at:Vector3,power:int):
+func _land(dummy,row:Array,at:Vector3,power:int,q:float):
 	var effect:String=row[2]
 	if effect in ["fan","burnfan"]: power=ceili(power*.46)
 	strike(dummy,power,effect)
-	bursts.append([at,0.0,Book.SCHOOLS[row[1]][3],1.6])
+	bursts.append([at,0.0,Book.SCHOOLS[row[1]][3],1.6,q])
 	if effect not in ["burst","chain"]: return
 	for other in near:
 		if other!=dummy and other.spot.distance_to(dummy.spot)<(11.5 if effect=="chain" else 5.8) and g.in_sight(dummy.centre(),other.centre()):
 			strike(other,roundi(power*.65),effect)
-			bursts.append([other.centre(),0.0,Book.SCHOOLS[row[1]][3],1.2])
+			bursts.append([other.centre(),0.0,Book.SCHOOLS[row[1]][3],1.2,q])
 
 func _nearest(from:Vector3,reach:float):
 	var found=null
@@ -427,7 +438,7 @@ func _draw():
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
 	var camera:Camera3D=g.camera
 	for dummy in near: _draw_dummy(dummy,camera)
-	if pulse>0: draw_arc(Vector2(600,360),20+(.36-pulse)*620,0,TAU,96,Color(pulse_colour,pulse*2),4,true)
+	if pulse>0: Fx.release_flash(self,pulse,pulse_id,pulse_q)
 	draw_arc(Vector2(600,360),7,0,TAU,24,Color(Fx.PALE,.8),1.5,true)
 	draw_circle(Vector2(600,360),1.6,Fx.CYAN)
 	if charge>0: Fx.charge(self,charge,max_qi(),time)

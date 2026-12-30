@@ -51,3 +51,16 @@ There are 118 spells, and every spell has a realm. You can learn and cast it onc
 The Qi Palm is always open. Within a school, later spells need a higher realm. Celestial spells start at Nascent Soul, and everyday spells end at Qi Condensation. To change this, edit `REALM_SPAN` for a school or `REALM_OF` for one spell in `scripts/spells/catalog.gd`.
 
 **For developers.** `scripts/spells/world_magic.gd` runs casting in the open world, `cast_menu.gd` is the menu and `spell_fx.gd` holds the drawing shared with the arena. New spells only need a row in `catalog.gd`. Run `godot --headless --script tests/world_spells.gd` to check all of it.
+
+## Qi and spell art
+
+The same renderer handles player spells in the overworld and the spirit plane. Each of the 14 schools has a pixel silhouette in `scripts/spells/qi_art.gd`. Fixed spells use their listed qi cost, including in free debug casting. Qi Palm uses the fraction charged beyond a tap, so a tap stays pixelated at every realm.
+
+| Listed qi | Visual treatment |
+|---|---|
+| 0–17 | Hard pixel edges on the 400×240 grid, including trails and impacts |
+| 18–27 | Finer pixels and a stepped outer ring |
+| 28–36 | Shaded core, curved trails and a tilted 3D orbit |
+| 37+ | Second counter-rotating projectile orbit and denser sparks |
+
+The high-detail effects still obey world depth and the active viewport resolution. The spirit plane renders its world at 400×240. Run `godot --headless -s tests/qi_art.gd` to check pixel alignment and depth at both viewport sizes.
