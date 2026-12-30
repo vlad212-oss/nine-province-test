@@ -4,12 +4,14 @@ extends Control
 ## townspeople are never hurt.
 const Book=preload("res://scripts/spells/catalog.gd")
 const Fx=preload("res://scripts/spells/spell_fx.gd")
+const Canvas=preload("res://scripts/spells/fx_canvas.gd")
 const Dummy=preload("res://scripts/spells/training_dummy.gd")
 ## Qi gathered from a beaten beast, by realm.
 const BEAST_QI:=[5,15,40,120,350,900,2500,6000]
 const NOVA_RANGE:=12.0
 var g                 # the map
 var book:Book
+var canvas:=Canvas.new()   # spell effects, standing in the world
 var qi:=100.0
 var health:=5.0
 var charge:=0.0       # qi in the palm you are holding, 0 when you are not
@@ -92,6 +94,7 @@ func _ready():
 func setup(map,new_book:Book):
 	g=map
 	book=new_book
+	g.world.add_child(canvas)
 	timers.resize(Book.DATA.size())
 	zones=Zones.build(g)
 	qi=max_qi()
@@ -157,6 +160,8 @@ func reset():
 	let_go()
 	shots.clear()
 	bursts.clear()
+	canvas.begin(g.camera)
+	canvas.finish()
 
 func _gather(from:Vector3):
 	near.clear()
@@ -223,7 +228,7 @@ func release():
 	pulse=lerpf(.12,.36,palm.size)
 	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,g.pitch).rotated(Vector3.UP,g.yaw)
 	var from:Vector3=g.player_pos+Vector3.UP*preload("res://scripts/player_scale.gd").PALM
-	shots.append({"pos":from+dir*.6,"vel":dir*palm.speed,"skill":Book.PALM,"life":palm.life,"trail":[],"size":palm.size,"power":palm.power,"reach":palm.reach})
+	shots.append({"pos":_ahead(from,dir),"vel":dir*palm.speed,"skill":Book.PALM,"life":palm.life,"trail":[],"size":palm.size,"power":palm.power,"reach":palm.reach})
 
 ## Something else came up: the qi flows back.
 func let_go():
@@ -285,14 +290,14 @@ func cast():
 		"nova","burnnova","frostnova","roots","purge","bloom","sacrifice":
 			if effect=="bloom": health=minf(max_health(),health+1)
 			for dummy in near:
-				if dummy.spot.distance_to(g.player_pos)<=NOVA_RANGE:
+				if dummy.spot.distance_to(g.player_pos)<=NOVA_RANGE and g.in_sight(g.player_pos+Vector3.UP*1.5,dummy.centre()):
 					strike(dummy,power*2 if effect=="sacrifice" else power,effect)
 		_:
 			var spread:=2 if effect in ["fan","burnfan"] else 0
 			var from:Vector3=g.player_pos+Vector3.UP*preload("res://scripts/player_scale.gd").PALM
 			for i in range(-spread,spread+1):
 				var ray:=dir.rotated(Vector3.UP,i*.145)
-				shots.append({"pos":from+ray*.6,"vel":ray*row[6],"skill":id,"life":2.6,"trail":[]})
+				shots.append({"pos":_ahead(from,ray),"vel":ray*row[6],"skill":id,"life":2.6,"trail":[]})
 			pulse=.12
 
 ## Walks the whole way in tiny steps, so a blink stops at walls. Void Walk
@@ -349,7 +354,20 @@ func tick(dt:float):
 		if bursts[i][1]>.45: bursts.remove_at(i)
 	for i in range(shots.size()-1,-1,-1):
 		if _fly(shots[i],dt): shots.remove_at(i)
+	paint()
 	queue_redraw()
+
+## Draws the effects into the world, where walls and hills can hide them.
+func paint():
+	canvas.begin(g.camera)
+	for pr in shots: Fx.shot(canvas,time,pr)
+	for b in bursts: Fx.burst(canvas,b[0],b[1]/.45,b[2],b[3])
+	if decoy_time>0: Fx.decoy(canvas,decoy)
+	canvas.finish()
+
+## Shots start just ahead of you, unless a wall is that close.
+func _ahead(from:Vector3,dir:Vector3) -> Vector3:
+	return from+dir*.6 if g.wall_between(from,from+dir*.6)==null else from
 
 ## Moves one shot. Returns true once it is spent.
 func _fly(pr:Dictionary,dt:float) -> bool:
@@ -362,10 +380,16 @@ func _fly(pr:Dictionary,dt:float) -> bool:
 		if target!=null: pr.vel=pr.pos.direction_to(target.centre())*row[6]
 	pr.life-=dt
 	var steps:=maxi(1,ceili(pr.vel.length()*dt/.25))
+	var wall=g.wall_between(pr.pos,pr.pos+pr.vel*dt)
+	var room:float=INF if wall==null else pr.pos.distance_to(wall)
 	for k in steps:
 		var next:Vector3=pr.pos+pr.vel*dt/steps
+		room-=pr.pos.distance_to(next)
+		if room<=0:
+			bursts.append([wall,0.0,Book.SCHOOLS[row[1]][3],1.0])
+			return true
 		for dummy in near:
-			if dummy.down<=0 and next.distance_to(dummy.centre())<pr.get("reach",row[7]):
+			if dummy.down<=0 and next.distance_to(dummy.centre())<pr.get("reach",row[7]) and g.in_sight(next,dummy.centre()):
 				_land(dummy,row,next,pr.get("power",row[5]))
 				return true
 		pr.pos=next
@@ -381,7 +405,7 @@ func _land(dummy,row:Array,at:Vector3,power:int):
 	bursts.append([at,0.0,Book.SCHOOLS[row[1]][3],1.6])
 	if effect not in ["burst","chain"]: return
 	for other in near:
-		if other!=dummy and other.spot.distance_to(dummy.spot)<(11.5 if effect=="chain" else 5.8):
+		if other!=dummy and other.spot.distance_to(dummy.spot)<(11.5 if effect=="chain" else 5.8) and g.in_sight(dummy.centre(),other.centre()):
 			strike(other,roundi(power*.65),effect)
 			bursts.append([other.centre(),0.0,Book.SCHOOLS[row[1]][3],1.2])
 
@@ -389,7 +413,7 @@ func _nearest(from:Vector3,reach:float):
 	var found=null
 	for dummy in near:
 		var distance:=from.distance_to(dummy.centre())
-		if dummy.down<=0 and distance<reach:
+		if dummy.down<=0 and distance<reach and g.in_sight(from,dummy.centre()):
 			found=dummy
 			reach=distance
 	return found
@@ -398,16 +422,6 @@ func _draw():
 	if g==null or not g.player_mode: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
 	var camera:Camera3D=g.camera
-	for pr in shots: Fx.shot(self,camera,1,time,pr)
-	for b in bursts:
-		if camera.is_position_behind(b[0]): continue
-		var reach:=clampf(420*b[3]/maxf(1,camera.position.distance_to(b[0])),8,150)
-		var age:float=b[1]/.45
-		var p:=camera.unproject_position(b[0])
-		draw_arc(p,reach*(.3+age),0,TAU,40,Color(b[2],1-age),4,true)
-		draw_circle(p,reach*.45*(1-age),Color(b[2],.4*(1-age)))
-	if decoy_time>0 and not camera.is_position_behind(decoy):
-		Fx.spark(self,camera.unproject_position(decoy),clampf(160/maxf(1,camera.position.distance_to(decoy)),5,40),Fx.CYAN)
 	for dummy in near: _draw_dummy(dummy,camera)
 	if pulse>0: draw_arc(Vector2(600,360),20+(.36-pulse)*620,0,TAU,96,Color(pulse_colour,pulse*2),4,true)
 	draw_arc(Vector2(600,360),7,0,TAU,24,Color(Fx.PALE,.8),1.5,true)
@@ -422,6 +436,7 @@ func _draw_dummy(dummy,camera:Camera3D):
 	if camera.position.distance_to(head)>45 or camera.is_position_behind(head): return
 	var full:float=dummy.max_hp if dummy is Beast else dummy.FULL
 	if dummy.hp>=full and dummy.number_time<=0 and dummy.status()=="": return
+	if not g.in_sight(camera.position,head): return
 	var p:=camera.unproject_position(head)
 	draw_rect(Rect2(p-Vector2(35,0),Vector2(70,5)),Color("2b1720"))
 	draw_rect(Rect2(p-Vector2(35,0),Vector2(70*dummy.hp/full,5)),Color("ff684f"))

@@ -54,11 +54,27 @@ static func charge(ui,spent:float,pool:float,time:float):
 	hand(ui,Vector2(600,492),lerpf(12,34,size)+size*1.5*sin(time*18),size,time)
 	ui.draw_arc(Vector2(600,360),24,-PI/2,-PI/2+TAU*size,64,GOLD if size>=1 else CYAN,4,true)
 
-static func shot(ui,camera:Camera3D,zoom:float,time:float,pr:Dictionary):
-	if pr.skill==Book.PALM: palm(ui,camera,zoom,time,pr)
-	else: spell(ui,camera,zoom,time,pr)
+## Everything below is drawn on an fx_canvas, inside the 3D world.
+static func shot(canvas,time:float,pr:Dictionary):
+	if pr.skill==Book.PALM: palm(canvas,time,pr)
+	else: spell(canvas,time,pr)
 
-static func palm(overlay,camera:Camera3D,zoom:float,time:float,pr:Dictionary) -> void:
+## The flash where a spell lands. age runs from 0 to 1.
+static func burst(canvas,pos:Vector3,age:float,col:Color,strength:float):
+	if canvas.camera.is_position_behind(pos): return
+	canvas.at(pos,.35)
+	var p:Vector2=canvas.spot(pos)
+	var reach:=clampf(420*strength/maxf(1,canvas.camera.position.distance_to(pos)),8,150)
+	canvas.draw_arc(p,reach*(.3+age),0,TAU,40,Color(col,1-age),4)
+	canvas.draw_circle(p,reach*.45*(1-age),Color(col,.4*(1-age)))
+
+static func decoy(canvas,pos:Vector3):
+	if canvas.camera.is_position_behind(pos): return
+	canvas.at(pos)
+	spark(canvas,canvas.spot(pos),clampf(160/maxf(1,canvas.camera.position.distance_to(pos)),5,40),CYAN)
+
+static func palm(overlay,time:float,pr:Dictionary) -> void:
+	var camera:Camera3D=overlay.camera
 	var pos: Vector3 = pr["pos"]
 	if camera.is_position_behind(pos):
 		return
@@ -66,17 +82,19 @@ static func palm(overlay,camera:Camera3D,zoom:float,time:float,pr:Dictionary) ->
 	var dist := maxf(1.2, camera.position.distance_to(pos))
 	var base: float = 32.0 * pr["reach"]
 	var r := clampf(base * 9.0 / dist, 7.0, 260.0)
-	var sp := camera.unproject_position(pos)*zoom
+	var sp:Vector2 = overlay.spot(pos)
 	# smooth trail
 	var trail: Array = pr["trail"]
 	for i in trail.size():
 		var tp: Vector3 = trail[i]
 		if camera.is_position_behind(tp):
 			continue
-		var tsp := camera.unproject_position(tp)*zoom
+		overlay.at(tp)
+		var tsp:Vector2 = overlay.spot(tp)
 		var f := 1.0 - float(i) / float(maxi(1, trail.size()))
 		overlay.draw_circle(tsp, r * 0.75 * f,
 			Color(0.45, 0.8, 1.0, 0.16 * f * sk))
+	overlay.at(pos)
 	hand(overlay, sp, r, pr["size"], time)
 
 ## A glowing handprint. size runs from 0, a tap, to 1, all your qi.
@@ -120,21 +138,24 @@ static func hand(overlay, sp: Vector2, r: float, size: float, time: float) -> vo
 
 
 
-static func spell(ui,camera:Camera3D,zoom:float,time:float,pr:Dictionary) -> void:
+static func spell(ui,time:float,pr:Dictionary) -> void:
+	var camera:Camera3D=ui.camera
 	if camera.is_position_behind(pr.pos): return
 	var id:int=pr.skill
 	var school:Array=Book.SCHOOLS[Book.DATA[id][1]]
 	var tint:Color=school[3]
 	var rank:float=float(id-school[1])/(school[2]-school[1])
 	var grid:=lerpf(3,1,rank)
-	var point:=(camera.unproject_position(pr.pos)*zoom).snapped(Vector2.ONE*grid)
+	var point:Vector2=ui.spot(pr.pos).snapped(Vector2.ONE*grid)
 	var radius:=clampf(175*(1+rank)/maxf(1,camera.position.distance_to(pr.pos)),5,75)
 	for j in pr.trail.size():
 		if camera.is_position_behind(pr.trail[j]): continue
-		var tail:=(camera.unproject_position(pr.trail[j])*zoom).snapped(Vector2.ONE*grid)
+		ui.at(pr.trail[j])
+		var tail:Vector2=ui.spot(pr.trail[j]).snapped(Vector2.ONE*grid)
 		ui.draw_line(point,tail,Color(tint,.34),radius/(2+j))
 		point=tail
-	point=camera.unproject_position(pr.pos)*zoom
+	ui.at(pr.pos)
+	point=ui.spot(pr.pos)
 	spark(ui,point,radius*.48,tint)
 	var count:=int(5+rank*34)
 	ui.draw_arc(point,radius,time*4,time*4+TAU*.86,count,tint,3,rank>.4)
