@@ -161,6 +161,10 @@ func advance():
 	mode=Mode.VISION if major else Mode.WON
 	clock=0
 
+## In the middle of a breakthrough that counts.
+func attempting() -> bool:
+	return visible and practice<0 and mode not in [Mode.READY,Mode.WON,Mode.LOST]
+
 func handle(event:InputEvent):
 	if mode==Mode.FIGHT:
 		if event is InputEventMouseMotion:
@@ -197,6 +201,7 @@ func handle(event:InputEvent):
 			clock=0
 			return
 	if event.pressed and code==KEY_ENTER:
+		if practice<0 and spellbook!=null: spellbook.book.set_debug(false)   # a real attempt
 		match mode:
 			Mode.READY:
 				if practice>=0 or ready_to_advance(): mode=Mode.PLAY

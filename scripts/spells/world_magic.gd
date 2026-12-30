@@ -329,6 +329,10 @@ func tick(dt:float):
 		qi-=more
 		charge+=more
 	health=minf(max_health(),health+max_health()*.01*dt)
+	if book.debug:
+		timers.fill(0)
+		qi=max_qi()-charge
+		health=maxf(health,2)   # enough for the spells that cost health
 	if meditating:
 		g.cultivation.gathered+=thickness*dt
 		unsaved+=dt
@@ -445,6 +449,11 @@ func _draw_dummy(dummy,camera:Camera3D):
 	if dummy.number_time>0: Fx.text(self,dummy.number,p+Vector2(-60,-26-26*(1-dummy.number_time)),120,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _draw_hud():
+	if book.debug:
+		var every:=Book.all()
+		var about:Array=Book.DATA[book.ready]
+		Fx.text(self,"DEBUG  ·  F3 ends it  ·  mouse wheel: next spell  ·  %d / %d  ·  %s"%[every.find(book.ready)+1,every.size(),Book.SCHOOLS[about[1]][0]],Vector2(200,100),800,16,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		Fx.text(self,Book.EFFECTS[about[2]],Vector2(200,124),800,16,Fx.PALE,HORIZONTAL_ALIGNMENT_CENTER)
 	var row:Array=Book.DATA[book.ready]
 	var wait:float=timers[book.ready]
 	var price:="%d qi"%row[3]

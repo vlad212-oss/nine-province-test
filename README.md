@@ -48,6 +48,7 @@ Player mode (Tab or V to switch; first spawn south of Greenstream):
   1-9 and the mouse wheel use the quick keys (see SPELLS.md)
 - Terrain following at 1.48 m eye height; switching back to free cam
   keeps your position. F2 toggles the FPS counter (60 FPS cap).
+- F3 turns spell debug mode on and off: every spell, free (see SPELLS.md)
 
 ## Start-up
 

@@ -31,7 +31,7 @@ func select_school(index:int):
 	note=""
 
 func bind_slot(slot:int):
-	if not book.known.has(id):
+	if not (book.debug or book.known.has(id)):
 		note="Learn this technique first."
 		return
 	note="Equipped in slot %d."%(slot+1) if book.equip(id,slot) else "Could not save changes."

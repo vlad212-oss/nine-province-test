@@ -4,6 +4,12 @@ const PATH:="user://world_spells_test_only.cfg"
 var failed:=false
 var g
 
+func enter() -> InputEventKey:
+	var event:=InputEventKey.new()
+	event.physical_keycode=KEY_ENTER
+	event.pressed=true
+	return event
+
 func _initialize():
 	run.call_deferred()
 
@@ -190,6 +196,48 @@ func run():
 	print("Palm at 600 qi: ",last)
 	check(full[0][1]==18 and full[1][1]>60 and full[2][1]==200 and full[5][1]==1600,"Palm strength "+str(full))
 	path.realm=0
+	# Debug: every spell casts at once without learning, realm, qi or waiting,
+	# and nothing of it reaches your own spells or the save.
+	path.realm=0
+	fresh(m,stand)
+	book.known={1:true,16:true}
+	book.slots=[1,16,0,0,0,0,0,0,0]
+	book.ready=1
+	book.save()
+	press(KEY_F3)
+	check(book.debug,"F3 does not start debugging")
+	var tried:={}
+	for i in m.Book.all().size():
+		book.cycle(1)
+		var id:int=book.ready
+		tried[id]=true
+		for twice in 2:
+			m.pulse=0
+			m.cast()
+			check(m.pulse>0,"Debug cannot cast "+str(id))
+			m.tick(.01)
+			check(m.timers[id]==0 and is_equal_approx(m.qi,m.max_qi()),"Debug cast is not free "+str(id))
+	check(tried.size()==118,"The wheel misses spells")
+	check(book.choices().size()==118 and book.equip(111,4) and book.learn(120),"Debug menu")
+	press(KEY_F3)
+	check(not book.debug and book.known=={1:true,16:true} and book.slots==[1,16,0,0,0,0,0,0,0] and book.ready==1,"Own spells after debugging")
+	var saved=m.Book.new()
+	saved.file=book.file
+	saved.restore()
+	check(saved.known=={1:true,16:true} and saved.slots[4]==0,"Debugging was saved")
+	# A real breakthrough ends it.
+	press(KEY_F3)
+	path.prepare()
+	path.gathered=60000
+	path.show()
+	path.handle(enter())
+	check(path.attempting() and not book.debug,"Debug in a real breakthrough")
+	press(KEY_F3)
+	check(not book.debug,"F3 in a real breakthrough")
+	path.hide()
+	path.prepare()
+	fresh(m,stand)
+
 	# The same spell hits harder, and you hold more, at a higher realm.
 	var dealt:=[]
 	var pools:=[]

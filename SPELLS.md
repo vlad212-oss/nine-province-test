@@ -21,6 +21,8 @@ Spells work in the open world (player mode) and in the spirit arena.
 
 Opening a menu, meditating or changing spells before you release gives the qi back. The numbers are in `palm()` in `scripts/spells/catalog.gd`.
 
+**Trying spells out.** Press F3 for debug mode. Every spell is open and free, without cooldowns, and the mouse wheel goes through all of them. Q lists them all too. Spells keep the strength of your realm. F3 again brings back your own spells and quick keys, and nothing you changed meanwhile is kept or saved. Beasts you beat still give qi and cores. Debug works in practice fights, but it ends when you start a real breakthrough.
+
 **Walls.** Buildings, roofs and hills stop spells and hide them. A target behind one is safe, also from area and chain spells. Trees, rocks and fences stop shots too. Void Walk still passes through walls.
 
 **The spell menu.** Nothing moves while it is open. Click a spell, or select it and press Enter, to ready it. Left and Right change school. Press 1 – 9 to put the selected spell on a quick key. The readied spell and the quick keys are saved.
