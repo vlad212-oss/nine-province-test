@@ -85,12 +85,15 @@ var last_shift:=-2.0
 const Arena=preload("res://scripts/cultivation/spirit_arena.gd")
 var arena:Arena
 var camera:Camera3D
+var canvas:MeshInstance3D   # spell effects, standing in the arena
 var feedback:=""
 var message_time:=0.0
 
 func enter(ui):
 	arena=Arena.new()
 	ui.add_child(arena)
+	canvas=preload("res://scripts/spells/fx_canvas.gd").new()
+	arena.add_child(canvas)
 	camera=arena.camera
 	arena.sync(self)
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -99,6 +102,7 @@ func leave():
 	if is_instance_valid(arena): arena.queue_free()
 	arena=null
 	camera=null
+	canvas=null
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func aim(relative:Vector2):
@@ -387,12 +391,11 @@ func _to_screen(pos:Vector3) -> Vector2:
 func paint(ui):
 	if arena==null: return
 	ui.draw_texture_rect(arena.get_texture(),Rect2(0,0,1200,720),false)
-	for pr in shots:
-		Fx.shot(ui,camera,3,time,pr)
+	canvas.begin(camera)
+	for pr in shots: Fx.shot(canvas,time,pr)
+	if distraction>0: Fx.decoy(canvas,arena.point(decoy,1.2))
+	canvas.finish()
 	if pulse>0: ui.circle(Vector2(600,360),20+(.36-pulse)*620,Color(pulse_color,pulse*2),4)
-	if distraction>0:
-		var ghost:=arena.point(decoy,1.2)
-		if not camera.is_position_behind(ghost): ui.spark(_to_screen(ghost),18,CYAN)
 	for s in foes:
 		var head:=arena.point(s.pos,2.8 if s.leader else 2.25)
 		var sp:=_to_screen(head)

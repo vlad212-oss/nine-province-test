@@ -1655,6 +1655,45 @@ func solid_at(pos:Vector3) -> bool:
 		if local.x<s[2].x and local.y<s[2].y: return true
 	return false
 
+## Every building with its real shape, roof included, for spells and sight.
+var models := {}   # Vector2i cell -> Array of [triangles, pose, inverse pose]
+
+func _model(shape:TriangleMesh,box:AABB,pose:Transform3D):
+	var area := pose*box
+	var entry := [shape,pose,pose.affine_inverse()]
+	for x in range(floori(area.position.x/SOLID_CELL),floori(area.end.x/SOLID_CELL)+1):
+		for z in range(floori(area.position.z/SOLID_CELL),floori(area.end.z/SOLID_CELL)+1):
+			var cell := Vector2i(x,z)
+			if not models.has(cell): models[cell]=[]
+			models[cell].append(entry)
+
+## The first point where a building stands between two places, or null.
+func wall_between(from:Vector3,to:Vector3):
+	var parts := maxi(1,ceili(from.distance_to(to)/(SOLID_CELL*.5)))
+	for i in parts:
+		var a := from.lerp(to,float(i)/parts)
+		var b := from.lerp(to,float(i+1)/parts)
+		var low := Vector2i(floori(minf(a.x,b.x)/SOLID_CELL),floori(minf(a.z,b.z)/SOLID_CELL))
+		var high := Vector2i(floori(maxf(a.x,b.x)/SOLID_CELL),floori(maxf(a.z,b.z)/SOLID_CELL))
+		var first = null
+		for x in range(low.x,high.x+1):
+			for z in range(low.y,high.y+1):
+				for model in models.get(Vector2i(x,z),[]):
+					var hit:Dictionary = model[0].intersect_segment(model[2]*a,model[2]*b)
+					if hit.is_empty(): continue
+					var spot:Vector3 = model[1]*hit.position
+					if first==null or a.distance_squared_to(spot)<a.distance_squared_to(first): first=spot
+		if first!=null: return first
+	return null
+
+## Whether nothing but air, trees and people is between two places.
+func in_sight(from:Vector3,to:Vector3) -> bool:
+	var steps := ceili(from.distance_to(to)/2)
+	for i in range(1,steps):
+		var p := from.lerp(to,float(i)/steps)
+		if p.y<height_at(p.x,p.z): return false
+	return wall_between(from,to)==null
+
 func _to_solid(p:Vector2, s:Array) -> Vector2:
 	var d:Vector2 = p-s[0]
 	return Vector2(d.dot(s[1]),d.dot((s[1] as Vector2).orthogonal()))
@@ -1717,6 +1756,9 @@ func _flush():
 		else:
 			var mesh := factory.build(kind,int(parts[1]),int(parts[2]))
 			model_cache[key]=mesh
+			var shape := mesh.generate_triangle_mesh()
+			var extent := mesh.get_aabb()
+			for pose in batches[key]: _model(shape,extent,pose)
 			for box in factory.bounds:
 				for pose in batches[key]: _solid(pose,box)
 			if kind=="lamp":
