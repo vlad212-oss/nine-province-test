@@ -78,6 +78,9 @@ func _piece(tal:Dictionary,i:int,at:Vector2,seconds:float,delay:float,side:=Vect
 	var element:String=tal.elements[i%tal.elements.size()]
 	var row:Array=PIECES[element]
 	if g.overlap(at)>0: return   # not inside a house
+	# Neighbours in a wall overlap. In the very same plane they would flicker,
+	# so they stand a hand's width in front of or behind each other.
+	at+=side.orthogonal()*(i%3-1)*.12
 	if SPREAD.has(element):
 		var height:float=row[1]*rng.randf_range(.94,1.08)
 		var piece:Dictionary=m.props.put(SPREAD[element],height,m.props.ground(at),seconds-delay,"spread",delay)

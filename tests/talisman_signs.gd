@@ -50,6 +50,16 @@ func _initialize():
 			lines.append("%s %.2f"%[name,sum/60])
 		print("mess %.1f: first guess right %.1f%%, in the best three %.1f%%  "%[mess,100.0*right/count,100.0*in_three/count],wrong,"  ",", ".join(lines))
 		if right<count*(.97 if mess<=1 else .85): failed=true
+	# A dot may be a click or a small scribbled circle, never a sign.
+	for size in [0.0,60.0,110.0,140.0]:
+		var dot:PackedVector2Array=Transform2D(0,Vector2.ONE*size,0,Vector2(100,100))*Signs.strokes("More")[0]
+		if not Signs.is_dot(dot):
+			failed=true
+			print("FAILED: a dot of %d is not read as a dot"%int(size*.16))
+	for name in _names():
+		if Signs.is_dot(shaky(name,1)[0]) and name=="Longer":
+			failed=true
+			print("FAILED: a line is read as a dot")
 	# Scribbles must not look like good signs.
 	var high:=0
 	for i in 200:

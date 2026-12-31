@@ -166,6 +166,11 @@ func run():
 						if i>=12: check(part.node.frame>=4,"Wall stays open")
 						frames[part.node.frame]=true
 				for s in d.states(): if s not in seen: seen.append(s)
+			if form=="Wall":
+				var planes:=[]
+				for part in m.props.things:
+					if part.how in ["spread","rise"]: planes.append(snappedf(Vector2(part.at.x,part.at.z).dot(f),.01))
+				for k in range(1,planes.size()): check(absf(planes[k]-planes[k-1])>.05,"Neighbours in one plane flicker")
 			if spread: check(frames.size()==8,"%s spread frames: %s"%[element,frames])
 			check(d.hp<9000,"%s %s hurts"%[form,element])
 			check({"Fire":"burning","Water":"wet","Wood":"bound","Earth":"bound"}[element] in seen,"%s %s leaves its state, got %s"%[form,element,seen])
