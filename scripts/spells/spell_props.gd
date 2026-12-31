@@ -38,6 +38,16 @@ static func art(file:String) -> Texture2D:
 	if not pictures.has(file): pictures[file]=load(FOLDER+file+".png")
 	return pictures[file]
 
+## The sprites spells show when they are cast, see cast() and the screen pictures.
+const SHOWN:={23:"sword_qi_standing",29:"vermilion_bird",31:"red_feather",40:"tortoise_plate",45:"flowers",53:"golden_bell",64:"purple_eye",69:"step_cloud",76:"white_lotus",78:"golden_needle",84:"trigram",88:"karma_wheel",99:"red_crow",102:"black_book",105:"soul_rose",108:"sky_gate",109:"sky_scroll"}
+
+## One sprite that stands for a spell in the menus, or "" if it has none.
+static func picture(id:int) -> String:
+	if SHOWN.has(id): return SHOWN[id]
+	if FLY.has(id) and FLY[id][0]!="": return FLY[id][0]
+	if LAND.has(id): return LAND[id][0]
+	return POISONS[0] if FLY.has(id) else ""
+
 func make(file:String,height:float) -> Sprite3D:
 	var s:=Sprite3D.new()
 	s.texture=art(file)

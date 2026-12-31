@@ -16,6 +16,30 @@ const SCHOOLS = [
 	["Celestial / Ascension-tier",104,111,Color("ffe9a6")],
 	["Everyday / Utility",112,120,Color("b9d8bd")],
 ]
+## How the menus sort spells: name, colour, spells. The schools above are older
+## and wider. They still decide realms, tribulations and the sign in the ball of qi.
+const CATEGORIES = [
+	["Palm & Fist",Color("88dcff"),[1,4,5,6,7,8,9,10,11,12,13,14,15]],
+	["Sword",Color("b3cfff"),[16,17,18,19,20,21,22,23,24,25]],
+	["Movement",Color("61e6d5"),[66,67,68,69,70,71,72,73]],
+	["Fire",Color("ff753e"),[26,27,28,29,30,31,32,33]],
+	["Water",Color("4fb4ff"),[34,35,36]],
+	["Ice",Color("bdf3ff"),[37,38,39,40,41]],
+	["Wood",Color("84dd73"),[42,43,44,45,49]],
+	["Poison",Color("c58bff"),[46,47,48]],
+	["Earth",Color("d9a35c"),[50,51,54,55,57]],
+	["Metal",Color("ffd76a"),[52,53,56]],
+	["Wind",Color("a9f0cf"),[58,59,60]],
+	["Lightning",Color("f3ec6b"),[61,62,63,64,65]],
+	["Healing",Color("f7aeda"),[74,75,76,77,78,79,80]],
+	["Seals & Talismans",Color("ffe198"),[81,82,83,84,85,86,87,88]],
+	["Soul & Mind",Color("b89aff"),[89,90,91,92,93,94,95]],
+	["Demonic",Color("ff4869"),[96,97,98,99,100,101,102,103]],
+	["Celestial",Color("ffe9a6"),[104,105,106,107,108,109,110,111]],
+	["Everyday",Color("b9d8bd"),[112,113,114,115,116,117,118,119,120]],
+]
+## Headings in the menus: name -> its first category.
+const GROUPS = {"MARTIAL ARTS":0,"ELEMENTS":3,"ARTS":12}
 # Name, school, effect, qi cost, cooldown, power, speed, hit radius.
 const DATA = [null,
 	["Qi Palm", 0, "palm", 8, 0.45, 18, 26, 0.95], # 1, see palm() for how it grows
@@ -161,6 +185,30 @@ static func palm(spent:float,pool:float) -> Dictionary:
 ## Every spell there is, or those of one school.
 static func all(school:=-1) -> Array:
 	return range(1,DATA.size()).filter(func(id): return DATA[id]!=null and (school<0 or DATA[id][1]==school))
+
+static var category_of_spell:={}
+
+static func category_of(id:int) -> int:
+	if category_of_spell.is_empty():
+		for i in CATEGORIES.size():
+			for spell in CATEGORIES[i][2]: category_of_spell[spell]=i
+	return category_of_spell[id]
+
+## The lines of a menu's left side: a heading as text, or the number of a category.
+static func menu_lines() -> Array:
+	var lines:=[]
+	for i in CATEGORIES.size():
+		var heading=GROUPS.find_key(i)
+		if heading!=null: lines.append(heading)
+		lines.append(i)
+	return lines
+
+## The spells you can choose from in one category, or in all of them in menu order.
+func sorted(category:=-1) -> Array:
+	var ids:=[]
+	for i in CATEGORIES.size():
+		if category in [-1,i]: ids+=CATEGORIES[i][2].filter(func(id): return debug or known.has(id))
+	return ids
 
 const EFFECTS = {
 	"palm":"Tap F for a quick palm. Hold F to pour in qi, and release a bigger, stronger one that flies farther.",

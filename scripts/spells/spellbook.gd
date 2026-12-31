@@ -8,7 +8,9 @@ const DIM=Style.MUTED
 const RED=Color("e08a72")
 const JADE=Color("72e4c2")
 var book:=Book.new()
-var school:=0
+const LINE_H:=21.0
+var lines:Array=Book.menu_lines()   # categories, with headings between them
+var school:=0                       # the category shown
 var id:=1
 var previous_mouse:Input.MouseMode
 var note:=""
@@ -28,8 +30,8 @@ func open():
 	queue_redraw()
 
 func select_school(index:int):
-	school=posmod(index,Book.SCHOOLS.size())
-	id=Book.SCHOOLS[school][1]
+	school=posmod(index,Book.CATEGORIES.size())
+	id=Book.CATEGORIES[school][2][0]
 	note=""
 
 func bind_slot(slot:int):
@@ -39,15 +41,16 @@ func bind_slot(slot:int):
 	note="Equipped in slot %d."%(slot+1) if book.equip(id,slot) else "Could not save changes."
 
 func handle(event:InputEvent):
-	var list:=Book.all(school)
+	var list:Array=Book.CATEGORIES[school][2]
 	var key:=0
 	if event is InputEventMouseButton and event.pressed:
 		var p:Vector2=event.position*Vector2(1200,720)/size
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP: key=KEY_UP
 		elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN: key=KEY_DOWN
 		elif event.button_index==MOUSE_BUTTON_LEFT:
-			if p.y>=146 and p.y<566 and p.x<330:
-				select_school(int((p.y-146)/30))
+			if p.y>=140 and p.y<140+lines.size()*LINE_H and p.x<330:
+				var pick=lines[int((p.y-140)/LINE_H)]
+				if pick is int: select_school(pick)
 			elif p.y>=146 and p.y<596 and p.x>=330 and p.x<745:
 				id=list[mini(list.size()-1,int((p.y-146)/30))]
 				note=""
@@ -95,15 +98,21 @@ func _draw():
 	Style.title(self,Rect2(39,29,400,66),"Technique archive",29)
 	line("DEBUG    /    %d of %d learned"%[book.known.size(),Book.all().size()],473,74,18,JADE)
 	line("B   Close",1070,72,17,DIM)
-	line("SCHOOLS",52,127,16,DIM)
+	line("CATEGORIES",52,127,16,DIM)
 	line("TECHNIQUES",353,127,16,DIM)
 	line("DETAILS",774,133,16,Style.FADED)
-	for row in Book.SCHOOLS.size():
-		var g:Array=Book.SCHOOLS[row]
-		if school==row: Style.selected(self,Rect2(44,146+row*30,280,29))
-		line(g[0],53,167+row*30,17,g[3] if school==row else DIM,267)
-	var group:Array=Book.SCHOOLS[school]
-	var list:=Book.all(school)
+	for i in lines.size():
+		var y:=140+i*LINE_H
+		if lines[i] is String:
+			line(lines[i],53,int(y)+17,12,Style.GOLD,200)
+			continue
+		var g:Array=Book.CATEGORIES[lines[i]]
+		if school==lines[i]: Style.selected(self,Rect2(44,y,280,LINE_H-1))
+		line(g[0],60,int(y)+17,16,g[1] if school==lines[i] else Color(g[1],.7),200)
+		var owned:int=g[2].filter(func(n): return book.known.has(n)).size()
+		line("%d / %d"%[owned,g[2].size()],270,int(y)+16,13,JADE if owned==g[2].size() else DIM,50)
+	var group:Array=Book.CATEGORIES[school]
+	var list:Array=group[2]
 	for i in list.size():
 		var n:int=list[i]
 		var y:=146+i*30
@@ -127,4 +136,4 @@ func _draw():
 		draw_rect(Rect2(x,602,120,48),Style.INDIGO)
 		line(str(i+1),int(x)+7,632,15,JADE,14)
 		if book.slots[i]>0: Fx.label(self,Book.DATA[book.slots[i]][0],Vector2(x+22,608),94,JADE)
-	line("← →   School       ↑ ↓   Technique       1 – 9   Put on quick key       R   Clear quick keys       Esc   Close",52,685,17,DIM,1090)
+	line("← →   Category       ↑ ↓   Technique       1 – 9   Put on quick key       R   Clear quick keys       Esc   Close",52,685,17,DIM,1090)

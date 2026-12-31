@@ -58,6 +58,23 @@ func run():
 	press(KEY_Q)
 	await process_frame
 	check(g.cast_menu.visible and g.cast_menu.ids.size()==118,"Menu lists every learned spell")
+	# Every spell is in exactly one category, and mixed ones are apart.
+	var sorted_ids:Array=[]
+	for i in m.Book.CATEGORIES.size():
+		g.cast_menu.school=i
+		g.cast_menu.fill()
+		check(g.cast_menu.ids==m.Book.CATEGORIES[i][2],"Menu shows "+m.Book.CATEGORIES[i][0])
+		sorted_ids+=g.cast_menu.ids
+	sorted_ids.sort()
+	check(sorted_ids==m.Book.all(),"Every spell in one category")
+	check(m.Book.category_of(42)!=m.Book.category_of(46),"Wood and poison are apart")
+	# The arrow keys go through all of them in the order you see.
+	g.cast_menu.school=-1
+	var walked:=[]
+	for i in m.Book.CATEGORIES.size()+1:
+		press(KEY_RIGHT)
+		walked.append(g.cast_menu.school)
+	check(walked==range(m.Book.CATEGORIES.size())+[-1],"Arrow keys walk the categories, got %s"%[walked])
 	var clock:float=g.time
 	for i in 5: await process_frame
 	check(g.time==clock,"Time stops")
