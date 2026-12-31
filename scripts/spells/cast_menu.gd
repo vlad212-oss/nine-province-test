@@ -1,4 +1,5 @@
 extends Control
+const Style:=preload("res://scripts/desk_style.gd")
 ## Time stands still while this is open. Choosing a spell readies it, and F
 ## casts it in the world or the arena.
 const Book=preload("res://scripts/spells/catalog.gd")
@@ -19,6 +20,7 @@ var note:=""
 var previous_mouse:Input.MouseMode
 
 func _ready():
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hide()
@@ -139,28 +141,30 @@ func handle(event:InputEvent):
 func _draw():
 	if book==null: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
-	draw_rect(Rect2(0,0,1200,720),Color("07101a99"))
-	draw_rect(Rect2(76,52,1048,574),Color("0d1b25f2"))
-	draw_rect(Rect2(76,52,1048,574),Color("a98a55"),false,2)
-	Fx.text(self,"Choose a spell",Vector2(98,96),400,30,Fx.GOLD)
+	Style.desk(self)
+	Style.panel(self,Rect2(74,39,1052,592))
+	Style.panel(self,Rect2(87,107,223,491),Style.INDIGO)
+	Style.page(self,Rect2(806,108,308,470))
+	draw_line(Vector2(322,137),Vector2(787,137),Style.GOLD)
+	Style.title(self,Rect2(90,45,345,60),"Choose a spell",26)
 	Fx.text(self,"Debug (F3)     ·     all %d spells"%ids.size() if book.debug and school<0 else ("Debug (F3)" if book.debug else "Time stands still     ·     %d learned"%book.known.size()),Vector2(700,94),404,17,Fx.CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
-	Fx.text(self,"SCHOOL",Vector2(104,130),180,14,Fx.DIM)
+	Fx.text(self,"SCHOOL",Vector2(104,130),180,14,Style.MUTED)
 	for i in range(-1,TALISMANS+1):
 		var y:=SCHOOLS.position.y+(i+1)*28
 		var tint:Color=Fx.PALE if i<0 else (Fx.GOLD if i==TALISMANS else Book.SCHOOLS[i][3])
-		if i==school: draw_rect(Rect2(SCHOOLS.position.x,y,SCHOOLS.size.x,27),Color("284546"))
+		if i==school: Style.selected(self,Rect2(SCHOOLS.position.x,y,SCHOOLS.size.x,27))
 		var some:=not choices(i).is_empty()
-		Fx.text(self,"All schools" if i<0 else ("Your talismans" if i==TALISMANS else Book.SCHOOLS[i][0]),Vector2(104,y+19),190,16,tint if some else Color(Fx.DIM,.4))
-	Fx.text(self,"SPELL",Vector2(330,130),180,14,Fx.DIM)
-	Fx.text(self,"LEFT" if school==TALISMANS else "QI",Vector2(700,130),70,14,Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+		Fx.text(self,"All schools" if i<0 else ("Your talismans" if i==TALISMANS else Book.SCHOOLS[i][0]),Vector2(104,y+19),190,16,tint if some else Color(Style.MUTED,.4))
+	Fx.text(self,"SPELL",Vector2(330,130),180,14,Style.MUTED)
+	Fx.text(self,"LEFT" if school==TALISMANS else "QI",Vector2(700,130),70,14,Style.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	for n in range(top,mini(ids.size(),top+ROWS)):
 		var id:int=ids[n]
 		var y:=LIST.position.y+(n-top)*ROW_H
-		if n==at: draw_rect(Rect2(LIST.position.x,y,LIST.size.x,ROW_H-1),Color("40392a"))
+		if n==at: Style.selected(self,Rect2(LIST.position.x,y,LIST.size.x,ROW_H-1))
 		if id<0:
 			var tal:Dictionary=talismans().made[-1-id]
 			draw_rect(Rect2(LIST.position.x,y+5,4,ROW_H-11),talismans().colour(tal))
-			Fx.text(self,tal.name,Vector2(354,y+22),330,18,Fx.GOLD if talismans().armed==-1-id else (Fx.PALE if tal.count>0 else Fx.DIM))
+			Fx.text(self,tal.name,Vector2(354,y+22),330,18,Fx.GOLD if talismans().armed==-1-id else (Fx.PALE if tal.count>0 else Style.MUTED))
 			Fx.text(self,str(tal.count),Vector2(700,y+22),70,17,Fx.PALE if tal.count>0 else Color("e08a72"),HORIZONTAL_ALIGNMENT_RIGHT)
 			continue
 		var row:Array=Book.DATA[id]
@@ -169,33 +173,33 @@ func _draw():
 		var usable:bool=book.allowed(id) and (caster==null or (caster.timers[id]<=0 and caster.qi>=cost))
 		var slot:=book.slots.find(id)
 		if slot>=0: Fx.text(self,str(slot+1),Vector2(332,y+22),16,15,Fx.CYAN)
-		Fx.text(self,row[0],Vector2(354,y+22),330,18,Fx.GOLD if id==book.ready else (Fx.PALE if usable else Fx.DIM))
+		Fx.text(self,row[0],Vector2(354,y+22),330,18,Fx.GOLD if id==book.ready else (Fx.PALE if usable else Style.MUTED))
 		var cooling:bool=caster!=null and caster.timers[id]>0
 		Fx.text(self,"%.1f s"%caster.timers[id] if cooling else (str(cost)+("+" if id==Book.PALM else "")),Vector2(700,y+22),70,17,Fx.PALE if usable else Color("e08a72"),HORIZONTAL_ALIGNMENT_RIGHT)
 	if ids.size()>ROWS:
 		var part:=float(ROWS)/ids.size()
-		draw_rect(Rect2(792,LIST.position.y,5,LIST.size.y),Color("22343c"))
-		draw_rect(Rect2(792,LIST.position.y+LIST.size.y*top/ids.size(),5,LIST.size.y*part),Fx.DIM)
+		draw_rect(Rect2(792,LIST.position.y,5,LIST.size.y),Color("56402e"))
+		draw_rect(Rect2(792,LIST.position.y+LIST.size.y*top/ids.size(),5,LIST.size.y*part),Style.MUTED)
 	if not ids.is_empty() and ids[at]<0:
 		var tal:Dictionary=talismans().made[-1-ids[at]]
-		Fx.text(self,tal.name,Vector2(822,172),280,22,talismans().colour(tal))
+		Fx.text(self,tal.name,Vector2(822,172),274,22,Style.RED)
 		Desk.thumbnail(self,tal,Rect2(822,196,120,186))
-		Fx.text(self,Desk.Signs.ABOUT[tal.form][1],Vector2(822,412),280,16,Fx.PALE)
-		Fx.text(self,"%d left     ·     strength %d%%"%[tal.count,roundi(tal.strength*100)],Vector2(822,438),280,16,Fx.CYAN)
-		Fx.text(self,"Click or Enter    Ready it, then F",Vector2(822,472),280,16,Fx.GOLD)
-		Fx.text(self,"Make copies at the desk (T)",Vector2(822,498),280,16,Fx.DIM)
-		Fx.text(self,note,Vector2(822,530),280,16,Fx.CYAN)
+		Fx.text(self,Desk.Signs.ABOUT[tal.form][1],Vector2(822,412),280,16,Style.INK)
+		Fx.text(self,"%d left     ·     strength %d%%"%[tal.count,roundi(tal.strength*100)],Vector2(822,438),280,16,Style.JADE)
+		Fx.text(self,"Click or Enter    Ready it, then F",Vector2(822,472),280,16,Style.RED)
+		Fx.text(self,"Make copies at the desk (T)",Vector2(822,498),280,16,Style.FADED)
+		Fx.text(self,note,Vector2(822,530),280,16,Style.JADE)
 	elif not ids.is_empty():
 		var row:Array=Book.DATA[ids[at]]
-		Fx.text(self,row[0],Vector2(822,172),280,24,Book.SCHOOLS[row[1]][3])
-		Fx.text(self,Book.SCHOOLS[row[1]][0],Vector2(822,200),280,15,Fx.DIM)
-		Fx.text(self,"8% to 100% of your qi" if ids[at]==Book.PALM else "%d qi     ·     %.1f s cooldown"%[row[3],row[4]],Vector2(822,240),280,17,Fx.PALE)
-		draw_multiline_string(ThemeDB.fallback_font,Vector2(822,282),Book.EFFECTS[row[2]],HORIZONTAL_ALIGNMENT_LEFT,280,18,-1,Fx.PALE)
-		Fx.text(self,"Realm:  "+Book.realm_name(ids[at]),Vector2(822,372),280,17,Fx.PALE if book.allowed(ids[at]) else Color("e08a72"))
-		if caster!=null: Fx.text(self,"You have %d qi"%int(caster.qi),Vector2(822,400),280,17,Fx.CYAN)
-		Fx.text(self,"Click or Enter    Ready this spell",Vector2(822,446),280,16,Fx.GOLD)
-		Fx.text(self,"1 – 9    Put on a quick key",Vector2(822,474),280,16,Fx.DIM)
-		Fx.text(self,note,Vector2(822,520),280,16,Fx.CYAN)
-	Fx.text(self,"↑ ↓  Spell       ← →  School       Q or Esc  Back       To learn more spells, close this and press B",Vector2(98,606),1006,16,Fx.DIM)
-	draw_rect(Rect2(0,632,1200,88),Color("0a151e"))
+		Fx.text(self,row[0],Vector2(822,172),280,24,Style.RED)
+		Fx.text(self,Book.SCHOOLS[row[1]][0],Vector2(822,200),280,15,Style.FADED)
+		Fx.text(self,"8% to 100% of your qi" if ids[at]==Book.PALM else "%d qi     ·     %.1f s cooldown"%[row[3],row[4]],Vector2(822,240),280,17,Style.INK)
+		draw_multiline_string(ThemeDB.fallback_font,Vector2(822,282),Book.EFFECTS[row[2]],HORIZONTAL_ALIGNMENT_LEFT,280,18,-1,Style.INK)
+		Fx.text(self,"Realm:  "+Book.realm_name(ids[at]),Vector2(822,372),280,17,Style.INK if book.allowed(ids[at]) else Style.RED)
+		if caster!=null: Fx.text(self,"You have %d qi"%int(caster.qi),Vector2(822,400),280,17,Style.JADE)
+		Fx.text(self,"Click or Enter    Ready this spell",Vector2(822,446),280,16,Style.RED)
+		Fx.text(self,"1 – 9    Put on a quick key",Vector2(822,474),280,16,Style.FADED)
+		Fx.text(self,note,Vector2(822,520),280,16,Style.JADE)
+	Fx.text(self,"↑ ↓  Spell       ← →  School       Q or Esc  Back       To learn more spells, close this and press B",Vector2(98,617),1006,16,Style.MUTED)
+	Style.panel(self,Rect2(51,636,1098,65))
 	Fx.quick_bar(self,book,caster,650)

@@ -1,4 +1,5 @@
 extends Control
+const Style:=preload("res://scripts/desk_style.gd")
 ## What you carry. The world stands still while it is open.
 const Items:=preload("res://scripts/items.gd")
 const Fx:=preload("res://scripts/spells/spell_fx.gd")
@@ -42,29 +43,30 @@ func handle(event:InputEvent):
 func _draw():
 	if market==null: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
-	draw_rect(Rect2(0,0,1200,720),Color("07101a99"))
-	draw_rect(Rect2(170,100,860,500),Color("211819fa"))
-	draw_rect(Rect2(170,100,860,500),Color("c29858"),false,2)
-	Fx.text(self,"Your bag",Vector2(196,148),300,28,Color("ffe4ac"))
-	Fx.text(self,Items.Money.text(market.copper),Vector2(500,146),504,20,Color("ffd98a"),HORIZONTAL_ALIGNMENT_RIGHT)
+	Style.desk(self)
+	Style.panel(self,Rect2(164,90,872,518))
 	var list:=contents()
+	if not list.is_empty(): Style.page(self,Rect2(728,158,296,386))
+	draw_line(Vector2(196,158),Vector2(716,158),Style.GOLD)
+	Style.title(self,Rect2(180,98,256,58),"Your bag",24)
+	Fx.text(self,Items.Money.text(market.copper),Vector2(500,146),504,20,Color("ffd98a"),HORIZONTAL_ALIGNMENT_RIGHT)
 	var first:=maxi(0,at/COLUMNS-ROWS+1)*COLUMNS
 	for i in COLUMNS*ROWS:
 		var box:=Rect2(196+i%COLUMNS*76,176+i/COLUMNS*84,70,78)
-		draw_rect(box,Color("15100f"))
+		draw_rect(box,Style.INDIGO if first+i==at and at<list.size() else Color("100c0b"))
 		var n:=first+i
 		if n<list.size():
 			Items.draw_picture(self,list[n],Rect2(box.position+Vector2(11,6),Vector2(48,48)))
 			Fx.text(self,"×%d"%market.bag[list[n]],box.position+Vector2(4,72),62,14,Fx.PALE,HORIZONTAL_ALIGNMENT_RIGHT)
-		draw_rect(box,Fx.GOLD if n==at and n<list.size() else Color("5a4636"),false,2 if n==at else 1)
+		draw_rect(box,Fx.GOLD if n==at and n<list.size() else Color("785738"),false,2 if n==at else 1)
 	if list.is_empty():
-		Fx.text(self,"Nothing yet. Beaten beasts drop materials and cores.",Vector2(196,540),520,17,Fx.DIM)
+		Fx.text(self,"Nothing yet. Beaten beasts drop materials and cores.",Vector2(196,540),520,17,Style.MUTED)
 	else:
 		var item:String=list[at]
-		draw_rect(Rect2(784,176,192,192),Color("15100f"))
+		Style.specimen(self,Rect2(784,176,192,192))
 		Items.draw_picture(self,item,Rect2(800,192,160,160))
-		Fx.text(self,item,Vector2(742,402),276,20,Color("ffe4ac"),HORIZONTAL_ALIGNMENT_CENTER)
-		Fx.text(self,Items.KINDS[Items.kind(item)],Vector2(742,426),276,15,Fx.DIM,HORIZONTAL_ALIGNMENT_CENTER)
-		Fx.text(self,"Shops pay "+Items.Money.short(Items.resale(item))+" each",Vector2(742,462),276,16,Fx.CYAN,HORIZONTAL_ALIGNMENT_CENTER)
-		Fx.text(self,market.buyers(item),Vector2(742,488),276,15,Fx.DIM,HORIZONTAL_ALIGNMENT_CENTER)
-	Fx.text(self,"Arrow keys  Select        I or Esc  Close",Vector2(196,580),700,16,Fx.DIM)
+		Fx.text(self,item,Vector2(740,402),272,20,Style.INK,HORIZONTAL_ALIGNMENT_CENTER)
+		Fx.text(self,Items.KINDS[Items.kind(item)],Vector2(740,426),272,15,Style.FADED,HORIZONTAL_ALIGNMENT_CENTER)
+		Fx.text(self,"Shops pay "+Items.Money.short(Items.resale(item))+" each",Vector2(740,462),272,16,Style.JADE,HORIZONTAL_ALIGNMENT_CENTER)
+		Fx.text(self,market.buyers(item),Vector2(740,488),272,15,Style.FADED,HORIZONTAL_ALIGNMENT_CENTER)
+	Fx.text(self,"Arrow keys  Select        I or Esc  Close",Vector2(196,580),700,16,Style.MUTED)
