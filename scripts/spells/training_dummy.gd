@@ -14,6 +14,7 @@ var tilt:=0.0
 var sway:=0.0
 var flash:=0.0
 var bound:=0.0
+var frozen:=false  # bound by ice, for the picture above its head
 var mark:=0.0
 var burn:=0.0
 var poison:=0.0
@@ -65,6 +66,8 @@ func hit(amount:int,effect:String):
 	sway=1
 	number="−%d"%amount
 	number_time=.9
+	if effect in ["freeze","frostnova"]: frozen=true
+	elif effect in ["root","roots","stun"]: frozen=false
 	match effect:
 		"freeze","root","roots","frostnova": bound=2
 		"stun": bound=1.35
@@ -118,3 +121,12 @@ func status() -> String:
 	if mark>0: return "Marked"
 	if burn>0: return "Burning"
 	return "Poisoned" if poison>0 else ""
+
+## Pictures to show above its head: assets/spells/state_<name>.png
+func states() -> Array:
+	var list:=[]
+	if bound>0: list.append("frozen" if frozen else "bound")
+	if mark>0: list.append("marked")
+	if burn>0: list.append("burning")
+	if poison>0: list.append("poisoned")
+	return list
