@@ -31,6 +31,10 @@ const SHEETS:=[
 	preload("res://assets/sprites/white_tiger.png"),
 	preload("res://assets/sprites/ironhide_boar.png"),
 ]
+# Animation sheets live separately so realm, attack and defeat art stays intact.
+const STRIDE_METRES:=[1.95,1.30,1.04,1.8,1.54,1.30,1.64,1.86,1.42]
+var rest_sheet:Texture2D
+var stride_sheet:Texture2D
 var walking:=false
 var breath:=0.0
 var species:int
@@ -80,6 +84,8 @@ func assign_guardian(profile:Array):
 
 func hide_node():
 	lights.clear()
+	rest_sheet=null
+	stride_sheet=null
 	super.hide_node()
 
 func centre() -> Vector3:
@@ -88,12 +94,16 @@ func centre() -> Vector3:
 
 func show_in(parent:Node3D):
 	if icon>=0:
-		mount(parent,Guardians.SHEETS[icon/18],6,3)
-		sprite.frame=icon%18
+		stride_sheet=load("res://assets/walk/beasts/guardians%d.png" % (icon/18))
+		mount(parent,stride_sheet,9,18)
+		sprite.frame=icon%18*9
 		sprite.offset.y=48
 		sprite.pixel_size=2.65/96.0
 	else:
-		mount(parent,variant(species,realm),16,8)
+		rest_sheet=variant(species,realm)
+		var stem:String=SHEETS[species].resource_path.get_file().get_basename()
+		stride_sheet=load("res://assets/walk/beasts/%s_%s.png"%[stem,REALMS[realm].to_snake_case()])
+		mount(parent,rest_sheet,16,8)
 	sprite.pixel_size*=body_scale
 	pose()
 	var glow:=Color(AURA[species])
@@ -140,7 +150,9 @@ func pose():
 			var heading:=Vector3(sin(facing),0,cos(facing))
 			var side:=heading.dot(camera.global_basis.x)
 			if absf(side)>.08: sprite.flip_h=side>0
-		var hop:=absf(sin(gait))*.085 if walking and bound<=0 else .024*sin(breath*3)
+		var moving:=walking and bound<=0 and down<=0 and cooldown<=1.3
+		sprite.frame=(icon%18)*9+(1+int(gait*8/TAU)%8 if moving else 0)
+		var hop:=0.0 if moving else .024*sin(breath*3)
 		var lunge:=sin(PI*clampf((1.8-cooldown)/.5,0,1))*.44
 		sprite.position=Vector3(sin(facing)*lunge,hop+absf(lunge)*.3,cos(facing)*lunge)
 		if down>0:
@@ -154,7 +166,13 @@ func pose():
 	if down>0: col=12+clampi(int((35-down)*6),0,3)
 	elif cooldown>1.3: col=8+clampi(int((1.8-cooldown)*8),0,3)
 	elif walking and bound<=0: col=2+int(gait*6/TAU)%6
-	sprite.frame=row*16+col
+	var moving:=col>=2 and col<8
+	var sheet:=stride_sheet if moving else rest_sheet
+	if sprite.texture!=sheet:
+		sprite.frame=0
+		sprite.texture=sheet
+		sprite.hframes=8 if moving else 16
+	sprite.frame=row*sprite.hframes+col
 
 func tick(dt:float):
 	breath+=dt
@@ -240,5 +258,8 @@ func roam(g,dt:float):
 	facing=rotate_toward(facing,atan2(d.x,d.y),dt*6)
 	spot=Vector3(next.x,g.height_at(next.x,next.y),next.y)
 	node.position=spot
-	gait+=speed*dt*4
 	walking=next!=p
+	# Limit a running cycle to at most one new pose per 30 Hz frame.
+	var stride:float=(2.1 if icon>=0 else STRIDE_METRES[species])*body_scale
+	gait=fposmod(gait+TAU*minf(p.distance_to(next)/stride,dt*3.5),TAU)
+	pose()

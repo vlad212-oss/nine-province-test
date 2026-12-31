@@ -1,11 +1,11 @@
 extends Node3D
 
 const ART := [
-	preload("res://assets/characters/blue_robed_swordsman.png"),
-	preload("res://assets/characters/grey_robed_swordsman.png"),
-	preload("res://assets/characters/red_robed_warrior.png"),
-	preload("res://assets/characters/straw_hat_wanderer.png"),
-	preload("res://assets/characters/white_robed_cultivator.png")
+	preload("res://assets/walk/people/blue_robed_swordsman.png"),
+	preload("res://assets/walk/people/grey_robed_swordsman.png"),
+	preload("res://assets/walk/people/red_robed_warrior.png"),
+	preload("res://assets/walk/people/straw_hat_wanderer.png"),
+	preload("res://assets/walk/people/white_robed_cultivator.png")
 ]
 const COUNTS := {"small":10,"medium":20,"big":34,"main":54}
 var active:Dictionary={}
@@ -16,6 +16,7 @@ class Walker:
 	var p:Vector2
 	var speed:float
 	var phase:float
+	var heading:=Vector2.ZERO
 	var pause:=0.0
 	var route:Array[Vector2]=[]
 	var lane:int
@@ -74,7 +75,9 @@ func populate(g,ti:int) -> Crowd:
 		w.phase=crowd.rng.randf_range(0,TAU)
 		w.sprite=Sprite3D.new()
 		w.sprite.texture=ART[crowd.rng.randi_range(0,ART.size()-1)]
-		w.sprite.pixel_size=crowd.rng.randf_range(1.57,1.87)/w.sprite.texture.get_height()
+		w.sprite.hframes=6
+		w.sprite.vframes=3
+		w.sprite.pixel_size=crowd.rng.randf_range(1.57,1.87)/108.0
 		w.sprite.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
 		w.sprite.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		w.sprite.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
@@ -114,21 +117,30 @@ func turn_around(c:Crowd,w:Walker):
 
 func advance(g,c:Crowd,delta:float):
 	for w in c.walkers:
-		var bob:=0.0
+		var last:=w.p
 		if w.pause>0:
 			w.pause-=delta
 		else:
 			var target:Vector2=w.route[0]
 			w.p=w.p.move_toward(target,w.speed*delta)
-			w.phase+=delta*w.speed*4.4
-			bob=absf(sin(w.phase))*.041
 			if w.p.is_equal_approx(target):
 				w.route.pop_front()
 				if w.route.is_empty(): turn_around(c,w)
+		# One complete left/right stride per 1.4 metres at average height.
+		var step:=w.p-last
+		var moving:=step.length_squared()>.0000001
+		if moving:
+			w.heading=step.normalized()
+			w.phase=fposmod(w.phase+TAU*step.length()/(w.sprite.pixel_size*88.0),TAU)
+		var view:=Vector2(g.camera.position.x,g.camera.position.z)-w.p
+		var facing:=w.heading.dot(view.normalized())
+		var row:=0 if facing>.70 else (2 if facing<-.70 else 1)
+		w.sprite.flip_h=row==1 and w.heading.cross(view)<0.0
+		w.sprite.frame=row*6+(int(w.phase*6.0/TAU)%6 if moving else 1)
 		var feet:float=g.height_at(w.p.x,w.p.y)
 		var v:Vector2=(w.p-c.center).abs()
 		feet+=g.PLAZA_LIFT if maxf(v.x,v.y)<22 else g.ROAD_LIFT
-		w.sprite.position=Vector3(w.p.x,feet+bob+w.sprite.pixel_size*w.sprite.texture.get_height()*.5,w.p.y)
+		w.sprite.position=Vector3(w.p.x,feet+w.sprite.pixel_size*56.0,w.p.y)
 
 func tick(g,delta:float):
 	scan-=delta
