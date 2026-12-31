@@ -57,6 +57,13 @@ The first start calculates the terrain and roads and saves them to
 by itself when the world code or the town list changes, so nothing needs to be
 cleared by hand. See scripts/world_cache.gd.
 
+## Render distance
+
+Buildings, walls and trees are drawn up to a quarter of the map's longer side away
+(about 6.2 km), rocks up to 2.5 km and town grass up to 600 m. Houses and walls use
+simple shapes beyond 1.25 km. Land, water, roads and mountains are always drawn. The
+numbers are the `SEE_` lines in `scripts/map.gd`.
+
 ## Scope and checks
 
 This is an exploration scene. Buildings, walls, bridge rails and

@@ -1590,6 +1590,22 @@ func walk_height(x:float,z:float) -> float:
 
 # ---------------------------------------------------------------- towns ---
 
+# How far away things are still drawn, in metres.
+const SEE_FAR := WORLD_W*.25   # buildings, walls and trees: a quarter of the map's longer side
+const SEE_DETAIL := 1250.0     # full houses and walls, simple shapes beyond
+const SEE_ROCKS := 2500.0      # smaller than a pixel beyond this
+const SEE_GRASS := 600.0
+
+## Sorts things into squares, so each square can be hidden by distance and
+## when it is behind the camera. The distance counts from its middle.
+func _squares(poses:Array,wide:float) -> Array:
+	var cells := {}
+	for pose in poses:
+		var cell := Vector2i(floori(pose.origin.x/wide),floori(pose.origin.z/wide))
+		if not cells.has(cell): cells[cell]=[]
+		cells[cell].append(pose)
+	return cells.values()
+
 func _multimesh(mesh: Mesh, material: Material, transforms: Array, colours: Array, cutoff := 0.0, start := 0.0) -> void:
 	if transforms.is_empty():
 		return
@@ -1777,22 +1793,17 @@ func _flush():
 				paper.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
 				paper.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				paper.billboard_mode=BaseMaterial3D.BILLBOARD_FIXED_Y
-				_multimesh(card,paper,batches[key],[],1250)
+				for square in _squares(batches[key],800): _multimesh(card,paper,square,[],SEE_DETAIL)
 				continue
 			if kind not in ["shop","house","inn","rampart","tower","lamp","stall"]:
-				_multimesh(mesh,null,batches[key],[])
+				for square in _squares(batches[key],800): _multimesh(mesh,null,square,[],SEE_FAR)
 				continue
 			var far_mesh := factory.build("far"+kind,int(parts[1]),int(parts[2])) if kind in ["house","inn","rampart","tower"] else null
 			if kind=="shop": far_mesh=factory.build("farhouse",0,0)
 			# One distance decision per settlement, not per house or entire continent.
-			var groups := {}
-			for pose in batches[key]:
-				var cell := Vector2i(floori(pose.origin.x/800),floori(pose.origin.z/800))
-				if not groups.has(cell): groups[cell]=[]
-				groups[cell].append(pose)
-			for chunk in groups.values():
-				_multimesh(mesh,null,chunk,[],1250.0)
-				if far_mesh: _multimesh(far_mesh,null,chunk,[],0.0,1250.0)
+			for square in _squares(batches[key],800):
+				_multimesh(mesh,null,square,[],SEE_DETAIL)
+				if far_mesh: _multimesh(far_mesh,null,square,[],SEE_FAR,SEE_DETAIL)
 	factory.free()
 
 func free_lot(p:Vector2,spacing:float) -> bool:
@@ -2053,7 +2064,9 @@ func _build_trees():
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		mat.alpha_scissor_threshold=.5
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		_multimesh(mesh,mat,groups[tex],[])
+		var grass:bool="tuft" in tex
+		for square in _squares(groups[tex],200 if grass else 800):
+			_multimesh(mesh,mat,square,[],SEE_GRASS if grass else SEE_FAR)
 
 # Plant a second cohort using the same regional species as the first.
 func _thicken(groups:Dictionary):
@@ -2135,7 +2148,7 @@ func _outcrops():
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		var quad:=QuadMesh.new()
 		quad.size=Vector2(1,ratios[k])
-		_multimesh(quad,mat,sets[k],[])
+		for square in _squares(sets[k],800): _multimesh(quad,mat,square,[],SEE_ROCKS)
 
 func _monument(label:String,p:Vector2):
 	if label=="The Sword Gate":
