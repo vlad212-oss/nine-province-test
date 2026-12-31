@@ -4,7 +4,7 @@ extends Node3D
 ## Only the look is decided here. world_magic.gd decides what a spell does.
 const FOLDER:="res://assets/spells/"
 ## Pictures with several frames side by side.
-const FRAMES:={"slip_burning":4,"sword_crane":4,"sword_leaf":4,"flame_serpent":4,"vermilion_bird":4,"river_dragon":4,"poison_snake":4,"poison_scorpion":4,"poison_centipede":4,"poison_toad":4,"poison_spider":4,"red_crow":4,"purple_eye":4,"white_lotus":4,"black_book":4,"soul_rose":4,"sky_gate":3,"sky_shard":4,"vine":4,"flowers":4,"trigram":8,"element_stone":5,"finger_flame":4}
+const FRAMES:={"fire_spread":8,"water_spread":8,"slip_burning":4,"sword_crane":4,"sword_leaf":4,"flame_serpent":4,"vermilion_bird":4,"river_dragon":4,"poison_snake":4,"poison_scorpion":4,"poison_centipede":4,"poison_toad":4,"poison_spider":4,"red_crow":4,"purple_eye":4,"white_lotus":4,"black_book":4,"soul_rose":4,"sky_gate":3,"sky_shard":4,"vine":4,"flowers":4,"trigram":8,"element_stone":5,"finger_flame":4}
 const SEE_THROUGH:=["sword_qi_standing","golden_bell"]
 const POISONS:=["poison_snake","poison_scorpion","poison_centipede","poison_toad","poison_spider"]
 
@@ -191,6 +191,17 @@ func _pose(thing:Dictionary):
 		node.global_position=foot
 		node.global_basis=Basis(Vector3.UP,-thing.turn-PI*.5)*Basis(Vector3.RIGHT,-PI*.5)
 	elif thing.how=="wheel": node.rotate_object_local(Vector3.BACK,-age*2.2)
+	if thing.how=="spread":
+		# First four frames open once. Keep the four moving crests alive.
+		var step:=int(age*thing.rate)
+		node.frame=step if step<4 else 4+(step+int(thing.phase))%4
+		if thing.has("side"):
+			var side:Vector2=thing.side
+			node.global_basis=Basis(Vector3.UP,atan2(-side.y,side.x))
+		var fade_out:=clampf((thing.life-age)/.32,0.01,1.0)
+		node.scale=Vector3(thing.width/(2.0*full),fade_out,1.0)
+		node.global_position=foot+Vector3.UP*(full*.5*fade_out-.025)
+		return
 	if node.hframes>1 and thing.frame<0:
 		# Growing things open once. Everything else moves all the time.
 		node.frame=mini(node.hframes-1,int(age/thing.life*2.2*node.hframes)) if thing.how=="grow" else int(age*10)%node.hframes

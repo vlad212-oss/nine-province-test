@@ -155,9 +155,18 @@ func run():
 			press(KEY_F)
 			check(tal.count==before-1,"One used")
 			var seen:=[]
+			var spread:bool=form=="Wall" and element in ["Fire","Water"]
+			var frames:={}
 			for i in 40:
 				m.tick(.05)
+				if spread:
+					for part in m.props.things:
+						if part.how!="spread" or not part.node.visible: continue
+						check(part.node.texture.resource_path.ends_with(element.to_lower()+"_spread.png"),"Wall art")
+						if i>=12: check(part.node.frame>=4,"Wall stays open")
+						frames[part.node.frame]=true
 				for s in d.states(): if s not in seen: seen.append(s)
+			if spread: check(frames.size()==8,"%s spread frames: %s"%[element,frames])
 			check(d.hp<9000,"%s %s hurts"%[form,element])
 			check({"Fire":"burning","Water":"wet","Wood":"bound","Earth":"bound"}[element] in seen,"%s %s leaves its state, got %s"%[form,element,seen])
 	check(pile.made.size()==20,"Twenty kinds, got %d"%pile.made.size())

@@ -1,7 +1,8 @@
 extends RefCounted
 ## What finished talismans do in the world.
 const Talismans:=preload("res://scripts/talismans/talismans.gd")
-## Element -> [picture, height] for the pieces a talisman leaves standing.
+## Keep projectile art separate from the spreading ground effects.
+const SPREAD:={"Fire":"fire_spread","Water":"water_spread"}
 const PIECES:={"Fire":["finger_flame",1.5],"Water":["river_dragon",1.7],"Wood":["thorn_bush",1.5],"Earth":["rock_spear",2.1]}
 const LOOK:={"Fire":26,"Water":34,"Wood":42,"Earth":51}   # a spell with the same colour
 const WALL_HALF:=3.6
@@ -56,8 +57,15 @@ func use():
 			for k in 1+tal.more:
 				var middle:Vector2=here+flat*(4.5+k*2.4)
 				walls.append({"tal":tal,"middle":middle,"side":flat.orthogonal(),"left":16.0 if tal.longer else 8.0,"touched":{}})
-				# The dragons of a water wall are long, so fewer of them fill it.
-				for i in range(0,7,2 if tal.elements==["Water"] else 1): _piece(tal,i,middle+flat.orthogonal()*(i-3)*WALL_HALF/3,16.0 if tal.longer else 8.0,i*.03)
+				var side:=flat.orthogonal()
+				var life:=16.0 if tal.longer else 8.0
+				if tal.elements.size()==1 and SPREAD.has(tal.elements[0]):
+					# Three overlapping panels follow the terrain. Ignite the middle first.
+					for j in [-1,0,1]:
+						_piece(tal,j+1,middle+side*j*WALL_HALF*2.0/3.0,life,absf(j)*.11,side)
+				else:
+					for i in 7:
+						_piece(tal,i,middle+side*(i-3)*WALL_HALF/3,life,absf(i-3)*.035,side)
 		"Trap":
 			for k in 1+tal.more:
 				var at:Vector2=here+flat*4.5+flat.orthogonal()*(k-tal.more*.5)*2.6
@@ -66,9 +74,21 @@ func use():
 				slip.turn=flat.angle()
 				traps.append({"tal":tal,"at":m.props.ground(at),"left":life,"slip":slip})
 
-func _piece(tal:Dictionary,i:int,at:Vector2,seconds:float,delay:float):
-	var row:Array=PIECES[tal.elements[i%tal.elements.size()]]
+func _piece(tal:Dictionary,i:int,at:Vector2,seconds:float,delay:float,side:=Vector2.ZERO):
+	var element:String=tal.elements[i%tal.elements.size()]
+	var row:Array=PIECES[element]
 	if g.overlap(at)>0: return   # not inside a house
+	if SPREAD.has(element):
+		var height:float=row[1]*rng.randf_range(.94,1.08)
+		var piece:Dictionary=m.props.put(SPREAD[element],height,m.props.ground(at),seconds-delay,"spread",delay)
+		piece.phase=i%4
+		piece.rate=rng.randf_range(11.0,14.0)
+		piece.width=height*2.0
+		piece.node.flip_h=i%2==0
+		if side!=Vector2.ZERO:
+			piece.side=side
+			piece.width=2.85 if tal.elements.size()==1 else 1.65
+		return
 	m.props.put(row[0],row[1]*(.9+.2*rng.randf()),m.props.ground(at),seconds,"rise",delay)
 
 func _shoot(tal:Dictionary,dir:Vector3,count:int,gap:float,speed:float,life:float):
