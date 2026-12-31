@@ -143,7 +143,8 @@ static func read(drawn:Array) -> Array:
 	found.sort_custom(func(a,b): return a[1]>b[1])
 	return found
 
-## A dot is anything tiny.
+## A dot is anything tiny. No real sign is drawn this small, and people often
+## make a dot by scribbling a little circle.
 static func is_dot(stroke:PackedVector2Array) -> bool:
 	var area:=box([stroke])
-	return maxf(area.size.x,area.size.y)<13
+	return maxf(area.size.x,area.size.y)<24
