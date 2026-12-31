@@ -14,6 +14,7 @@ var g                 # the map
 var book:Book
 var canvas:=Canvas.new()   # spell effects, standing in the world
 var props:=Props.new()     # spell sprites, standing in the world
+var paper:=preload("res://scripts/talismans/talisman_magic.gd").new()
 var picture_id:=0          # a spell shown large on the screen for a moment
 var picture_time:=0.0
 var rebirth_id:=0
@@ -107,6 +108,8 @@ func setup(map,new_book:Book):
 	g.world.add_child(canvas)
 	props.g=g
 	g.world.add_child(props)
+	paper.g=g
+	paper.m=self
 	timers.resize(Book.DATA.size())
 	zones=Zones.build(g)
 	qi=max_qi()
@@ -173,6 +176,7 @@ func reset():
 	shots.clear()
 	bursts.clear()
 	props.clear()
+	paper.clear()
 	picture_time=0
 	pulse=0
 	decoy_time=0
@@ -194,6 +198,7 @@ func handle(event:InputEvent) -> bool:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			let_go()
+			paper.book.armed=-1
 			book.cycle(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
 			return true
 	if event is InputEventKey and not event.pressed and event.physical_keycode==KEY_F and charge>0:
@@ -202,7 +207,10 @@ func handle(event:InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key:int=event.physical_keycode
 		if key==KEY_F:
-			if book.ready==Book.PALM: gather()
+			if paper.book.armed>=0:
+				_rise()
+				paper.use()
+			elif book.ready==Book.PALM: gather()
 			else: cast()
 			return true
 		if key==KEY_M:
@@ -211,6 +219,7 @@ func handle(event:InputEvent) -> bool:
 			return true
 		if key>=KEY_1 and key<=KEY_9:
 			let_go()
+			paper.book.armed=-1
 			book.select(key-KEY_1)
 			return true
 	return false
@@ -392,6 +401,7 @@ func tick(dt:float):
 			props.drop(shots[i])
 			shots.remove_at(i)
 		elif shots[i].has("art"): props.follow(shots[i],time)
+	paper.tick(dt)
 	picture_time=maxf(0,picture_time-dt)
 	props.tick(dt)
 	paint()
@@ -431,6 +441,12 @@ func _fly(pr:Dictionary,dt:float) -> bool:
 			return true
 		for dummy in near:
 			if dummy.down<=0 and next.distance_to(dummy.centre())<pr.get("reach",row[7]) and g.in_sight(next,dummy.centre()):
+				if pr.has("tal"):   # talismans fly on through enemies
+					if dummy not in pr.hurt:
+						pr.hurt.append(dummy)
+						paper.touch(pr.tal,dummy)
+						bursts.append([next,0.0,Book.SCHOOLS[row[1]][3],1.3,.6])
+					continue
 				_land(dummy,row,next,pr.get("power",row[5]),Fx.detail(pr))
 				props.land(pr.skill,dummy.spot)
 				return true
@@ -519,7 +535,9 @@ func _draw_hud():
 	var wait:float=timers[book.ready]
 	var price:="%d qi"%row[3]
 	if book.ready==Book.PALM: price="%d qi   ·   release F"%int(charge) if charge>0 else "hold F to charge"
-	Fx.text(self,"%s   ·   %s"%[row[0],"%.1f s"%wait if wait>0 else price],Vector2(300,594),600,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var held:Dictionary=paper.book.ready()
+	if not held.is_empty(): Fx.text(self,"%s   ·   %s"%[held.name,"none left" if held.count<=0 else "%d left"%held.count],Vector2(300,594),600,20,paper.book.colour(held),HORIZONTAL_ALIGNMENT_CENTER)
+	else: Fx.text(self,"%s   ·   %s"%[row[0],"%.1f s"%wait if wait>0 else price],Vector2(300,594),600,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(66,582,180,9),Color("0b1a25cc"))
 	draw_rect(Rect2(66,582,180*qi/max_qi(),9),Color("5fd3e8"))
 	Fx.text(self,"Qi %d / %d"%[int(qi),int(max_qi())],Vector2(66,576),160,14,Fx.PALE)

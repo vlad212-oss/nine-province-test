@@ -23,6 +23,7 @@ func _draw():
 	for column in [["YOU HAVE",424,70],["BUY",498,88],["SELL",594,90]]:
 		Fx.text(self,column[0],Vector2(column[1],200),column[2],13,Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 	var goods:Array=market.wares()
+	var sold:int=market.stock(market.active).size()
 	var top:=clampi(market.cursor-ROWS/2,0,maxi(0,goods.size()-ROWS))
 	for i in range(top,mini(goods.size(),top+ROWS)):
 		var item:String=goods[i]
@@ -32,7 +33,7 @@ func _draw():
 		var owned:int=market.bag.get(item,0)
 		Fx.text(self,item,Vector2(262,y+28),220,18,Fx.PALE)
 		Fx.text(self,str(owned) if owned>0 else "–",Vector2(424,y+28),70,17,Fx.PALE if owned>0 else Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
-		Fx.text(self,Items.Money.short(Items.price(item)) if i<2 else "–",Vector2(498,y+28),88,17,Fx.PALE if i<2 else Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+		Fx.text(self,Items.Money.short(Items.price(item)) if i<sold else "–",Vector2(498,y+28),88,17,Fx.PALE if i<sold else Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 		Fx.text(self,Items.Money.short(Items.resale(item)),Vector2(594,y+28),90,17,Fx.PALE if owned>0 else Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 	if goods.size()>ROWS: Fx.text(self,"%d / %d"%[market.cursor+1,goods.size()],Vector2(482,548),200,14,Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 	var chosen:String=goods[market.cursor]

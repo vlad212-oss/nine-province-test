@@ -19,6 +19,7 @@ var mark:=0.0
 var burn:=0.0
 var poison:=0.0
 var next_tick:=0.0
+var wet:=0.0
 var potency:=1.0   # strength of the one who set the burn or poison
 var number:=""
 var number_time:=0.0
@@ -84,12 +85,23 @@ func fall():
 	poison=0
 	bound=0
 	mark=0
+	wet=0
+
+## A state from a talisman, for this many seconds.
+func gain(state:String,seconds:float):
+	if state=="burn":
+		if burn<=0 and poison<=0: next_tick=.5
+		wet=0
+	elif state=="wet": burn=0
+	elif state=="bound": frozen=false
+	set(state,maxf(get(state),seconds))
 
 func tick(dt:float):
 	flash=maxf(0,flash-dt)
 	number_time=maxf(0,number_time-dt)
 	bound=maxf(0,bound-dt)
 	mark=maxf(0,mark-dt)
+	wet=maxf(0,wet-dt)
 	sway=maxf(0,sway-dt*1.6)
 	if down>0:
 		down-=dt
@@ -129,4 +141,5 @@ func states() -> Array:
 	if mark>0: list.append("marked")
 	if burn>0: list.append("burning")
 	if poison>0: list.append("poisoned")
+	if wet>0: list.append("wet")
 	return list
