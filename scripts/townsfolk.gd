@@ -134,9 +134,12 @@ func advance(g,c:Crowd,delta:float):
 			w.phase=fposmod(w.phase+TAU*step.length()/(w.sprite.pixel_size*88.0),TAU)
 		var view:=Vector2(g.camera.position.x,g.camera.position.z)-w.p
 		var facing:=w.heading.dot(view.normalized())
-		var row:=0 if facing>.70 else (2 if facing<-.70 else 1)
+		# The sheets have no standing frame. The first one from the front or back
+		# has both feet down, so people who stop are never shown from the side.
+		var turned:=.70 if moving else 0.0
+		var row:=0 if facing>=turned else (2 if facing<-turned else 1)
 		w.sprite.flip_h=row==1 and w.heading.cross(view)<0.0
-		w.sprite.frame=row*6+(int(w.phase*6.0/TAU)%6 if moving else 1)
+		w.sprite.frame=row*6+(int(w.phase*6.0/TAU)%6 if moving else 0)
 		var feet:float=g.height_at(w.p.x,w.p.y)
 		var v:Vector2=(w.p-c.center).abs()
 		feet+=g.PLAZA_LIFT if maxf(v.x,v.y)<22 else g.ROAD_LIFT
