@@ -1,4 +1,5 @@
 extends Control
+const Style:=preload("res://scripts/desk_style.gd")
 const Trial=preload("res://scripts/cultivation/trials.gd")
 const Save=preload("res://scripts/safe_save.gd")
 const SAVE_PATH="user://nine_provinces_cultivation.cfg"
@@ -240,6 +241,7 @@ func text_at(s:String,y:float,px:int,col:Color=PAPER,x:float=600):
 	draw_string(ThemeDB.fallback_font,Vector2(x-560,y),s,HORIZONTAL_ALIGNMENT_CENTER,1120,px,col)
 
 func show_list(list:Array):
+	Style.panel(self,Rect2(54,218,388,98+list.size()*34),Style.INDIGO)
 	var font:=ThemeDB.fallback_font
 	draw_string(font,Vector2(72,254),"ALSO NEEDED",HORIZONTAL_ALIGNMENT_LEFT,360,15,GOLD)
 	for i in list.size():
@@ -247,7 +249,7 @@ func show_list(list:Array):
 		var col:Color=JADE if list[i][1] else RED
 		if list[i][1]: draw_circle(Vector2(80,y-6),6,col)
 		else: circle(Vector2(80,y-6),6,col)
-		draw_string(font,Vector2(98,y),list[i][0],HORIZONTAL_ALIGNMENT_LEFT,360,18,PAPER if list[i][1] else col)
+		draw_string(font,Vector2(98,y),list[i][0],HORIZONTAL_ALIGNMENT_LEFT,330,18,PAPER if list[i][1] else col)
 	draw_string(font,Vector2(72,294+list.size()*34),"Used up only if you succeed.",HORIZONTAL_ALIGNMENT_LEFT,360,14,Color(PAPER,.6))
 
 func circle(p:Vector2,r:float,col:Color,width:=2.0):
@@ -266,29 +268,35 @@ func arrow(p:Vector2,id:int,col:Color):
 
 func _draw():
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
-	draw_rect(Rect2(0,0,1200,720),Color("09141cf8"))
-	for j in 3:
-		var poly:=PackedVector2Array([Vector2(0,720)])
-		for i in 121:
-			var y:=462+j*66+39*sin(i*.107+j*4)+18*cos(i*.26+j)+6*sin(i*.9)
-			poly.append(Vector2(i*10,y))
-		poly.append(Vector2(1200,720))
-		draw_colored_polygon(poly,[Color("152e39"),Color("102731"),INK][j])
-	for i in 45:
-		var p:=Vector2(fmod(i*193.7+clock*3,1200),fposmod(i*87.3-clock*(3+i%9),720))
-		draw_circle(p,1+i%2,Color(GOLD,.18))
-	draw_rect(Rect2(26,24,1148,672),Color(GOLD,.4),false,1)
-	for x in [46,1154]:
-		for y in [44,676]:
-			draw_rect(Rect2(x-5,y-5,10,10),GOLD,false,2)
-	text_at("N I N E   P R O V I N C E S     /     C U L T I V A T I O N",70,15,GOLD)
+	if mode in [Mode.READY,Mode.CHALLENGE,Mode.LOST,Mode.WON]:
+		Style.desk(self)
+		Style.panel(self,Rect2(26,24,1148,672))
+		draw_texture_rect(Style.SCROLL,Rect2(271,32,658,64),false)
+		Style.panel(self,Rect2(46,620,1108,56),Style.INDIGO)
+	else:
+		draw_rect(Rect2(0,0,1200,720),Color("09141cf8"))
+		for j in 3:
+			var poly:=PackedVector2Array([Vector2(0,720)])
+			for i in 121:
+				var y:=462+j*66+39*sin(i*.107+j*4)+18*cos(i*.26+j)+6*sin(i*.9)
+				poly.append(Vector2(i*10,y))
+			poly.append(Vector2(1200,720))
+			draw_colored_polygon(poly,[Color("152e39"),Color("102731"),INK][j])
+		for i in 45:
+			var p:=Vector2(fmod(i*193.7+clock*3,1200),fposmod(i*87.3-clock*(3+i%9),720))
+			draw_circle(p,1+i%2,Color(GOLD,.18))
+		draw_rect(Rect2(26,24,1148,672),Color(GOLD,.4),false,1)
+		for x in [46,1154]:
+			for y in [44,676]:
+				draw_rect(Rect2(x-5,y-5,10,10),GOLD,false,2)
+	text_at("N I N E   P R O V I N C E S     /     C U L T I V A T I O N",70,15,Style.INK if mode in [Mode.READY,Mode.CHALLENGE,Mode.LOST,Mode.WON] else GOLD)
 	if mode==Mode.CHALLENGE:
 		text_at("The spiritual plane opens",186,36,GOLD)
 		text_at(SpiritPlane.NAMES[fight.tier] if major else "Restless shades",263,34,RED)
 		text_at("WASD   Move      Mouse   Aim      Shift   Sprint      Space   Jump",352,22)
 		text_at("F   Cast, hold for a stronger palm      1 – 9   Quick spells      Q   Freeze time and choose",402,20)
 		text_at("Ready:   "+fight.book.DATA[fight.book.ready][0]+"          B   Learn spells",440,20,GOLD)
-		text_at("Enter   Cross the veil          Esc   Retreat",609,24,JADE)
+		text_at("Enter   Cross the veil          Esc   Retreat",657,24,JADE)
 		return
 	if mode==Mode.FIGHT:
 		fight.paint(self)
@@ -325,9 +333,12 @@ func _draw():
 		text_at("Enter   Retry          Esc   Leave",647,21)
 		return
 	if mode==Mode.READY:
+		Style.page(self,Rect2(451,194,298,298))
+		draw_circle(MID,135,Style.INDIGO)
+		draw_arc(MID,134,0,TAU,96,Style.GOLD,2)
 		for i in 3:
 			draw_arc(MID,85+i*22,clock*(i+1)*.34,clock*(i+1)*.34+5.25,80,Color(JADE,.4+i*.2),2,true)
-		draw_texture_rect(FIGURE,Rect2(573,273,54,141),false)
+		draw_texture_rect(preload("res://assets/spells/player_sitting.png"),Rect2(525,268,150,150),false)
 		if practice>=0:
 			text_at("← →   Trial      Enter   Begin      F   Fight      P   Progression"+("      V   Preview animation" if major else ""),650,20,GOLD)
 		else:

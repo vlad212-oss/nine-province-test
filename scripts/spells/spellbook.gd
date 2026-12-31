@@ -1,13 +1,14 @@
 extends Control
+const Style:=preload("res://scripts/desk_style.gd")
 const Book=preload("res://scripts/spells/catalog.gd")
 const Fx=preload("res://scripts/spells/spell_fx.gd")
 const GOLD=Color("f2c37a")
 const PALE=Color("f4ebd8")
-const DIM=Color("95aaa9")
+const DIM=Style.MUTED
 const RED=Color("e08a72")
 const JADE=Color("72e4c2")
 var book:=Book.new()
-const LINE_H:=21.5
+const LINE_H:=21.0
 var lines:Array=Book.menu_lines()   # categories, with headings between them
 var school:=0                       # the category shown
 var id:=1
@@ -15,6 +16,7 @@ var previous_mouse:Input.MouseMode
 var note:=""
 
 func _ready():
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	book.restore()
@@ -88,21 +90,24 @@ func line(s:String,x:int,y:int,px:int,col:Color=PALE,width:=390):
 
 func _draw():
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
-	draw_rect(Rect2(0,0,1200,720),Color("0c1922fc"))
-	draw_rect(Rect2(22,20,1156,680),Color("786346"),false,1)
-	line("Technique archive",52,78,36,GOLD)
+	Style.desk(self)
+	Style.panel(self,Rect2(22,20,1156,680))
+	Style.panel(self,Rect2(34,98,299,494),Style.INDIGO)
+	Style.page(self,Rect2(750,94,412,498))
+	draw_line(Vector2(346,137),Vector2(733,137),Style.GOLD)
+	Style.title(self,Rect2(39,29,400,66),"Technique archive",29)
 	line("DEBUG    /    %d of %d learned"%[book.known.size(),Book.all().size()],473,74,18,JADE)
 	line("B   Close",1070,72,17,DIM)
 	line("CATEGORIES",52,127,16,DIM)
 	line("TECHNIQUES",353,127,16,DIM)
-	line("DETAILS",774,127,16,DIM)
+	line("DETAILS",774,133,16,Style.FADED)
 	for i in lines.size():
 		var y:=140+i*LINE_H
 		if lines[i] is String:
-			line(lines[i],53,int(y)+17,12,Color("a98a55"),200)
+			line(lines[i],53,int(y)+17,12,Style.GOLD,200)
 			continue
 		var g:Array=Book.CATEGORIES[lines[i]]
-		if school==lines[i]: draw_rect(Rect2(44,y,280,LINE_H-1),Color("244241"))
+		if school==lines[i]: Style.selected(self,Rect2(44,y,280,LINE_H-1))
 		line(g[0],60,int(y)+17,16,g[1] if school==lines[i] else Color(g[1],.7),200)
 		var owned:int=g[2].filter(func(n): return book.known.has(n)).size()
 		line("%d / %d"%[owned,g[2].size()],270,int(y)+16,13,JADE if owned==g[2].size() else DIM,50)
@@ -111,24 +116,24 @@ func _draw():
 	for i in list.size():
 		var n:int=list[i]
 		var y:=146+i*30
-		if n==id: draw_rect(Rect2(340,y,396,29),Color("3b3830"))
+		if n==id: Style.selected(self,Rect2(340,y,396,29))
 		var slot:=book.slots.find(n)
 		line(str(slot+1) if slot>=0 else ("+" if book.known.has(n) else "·"),352,y+21,18,JADE)
 		line(Book.DATA[n][0],381,y+21,18,GOLD if n==id else (PALE if book.known.has(n) and book.allowed(n) else DIM),240)
 		if not book.allowed(n): line(Book.realm_name(n),632,y+20,13,RED,100)
 	var entry:Array=Book.DATA[id]
-	line(entry[0],774,183,26,group[1],370)
-	line("Learned" if book.known.has(id) else "Unlearned",774,222,18,JADE if book.known.has(id) else GOLD)
-	line("8% to 100% of your qi" if id==Book.PALM else "%d qi     /     %.2f s cooldown"%[entry[3],entry[4]],774,266,20)
-	line("Realm:  "+Book.realm_name(id),774,294,18,JADE if book.allowed(id) else RED)
-	draw_multiline_string(ThemeDB.fallback_font,Vector2(774,332),Book.EFFECTS[entry[2]],HORIZONTAL_ALIGNMENT_LEFT,357,19,-1,DIM)
+	line(entry[0],774,183,26,Style.RED,370)
+	line("Learned" if book.known.has(id) else "Unlearned",774,222,18,Style.JADE if book.known.has(id) else Style.FADED)
+	line("8% to 100% of your qi" if id==Book.PALM else "%d qi     /     %.2f s cooldown"%[entry[3],entry[4]],774,266,20,Style.INK)
+	line("Realm:  "+Book.realm_name(id),774,294,18,Style.JADE if book.allowed(id) else Style.RED)
+	draw_multiline_string(ThemeDB.fallback_font,Vector2(774,332),Book.EFFECTS[entry[2]],HORIZONTAL_ALIGNMENT_LEFT,357,19,-1,Style.FADED)
 	for i in 2:
-		draw_rect(Rect2(770,443+49*i,374,41),Color("284546") if i==0 else Color("27323b"))
+		draw_rect(Rect2(770,443+49*i,374,41),Style.RED if i==0 else Style.INDIGO)
 		line("Enter     Learn selected" if i==0 else "L           Learn all for your realm",790,470+49*i,18,PALE)
-	line(note,774,568,17,GOLD)
+	line(note,774,560,17,Style.RED,358)
 	for i in Book.SLOTS:
 		var x:=40+i*124.5
-		draw_rect(Rect2(x,602,120,48),Color("1b3337"))
+		draw_rect(Rect2(x,602,120,48),Style.INDIGO)
 		line(str(i+1),int(x)+7,632,15,JADE,14)
 		if book.slots[i]>0: Fx.label(self,Book.DATA[book.slots[i]][0],Vector2(x+22,608),94,JADE)
 	line("← →   Category       ↑ ↓   Technique       1 – 9   Put on quick key       R   Clear quick keys       Esc   Close",52,685,17,DIM,1090)

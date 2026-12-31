@@ -1,4 +1,5 @@
 extends Control
+const Style:=preload("res://scripts/desk_style.gd")
 ## Time stands still while this is open. Choosing a spell readies it, and F
 ## casts it in the world or the arena.
 const Book=preload("res://scripts/spells/catalog.gd")
@@ -25,6 +26,7 @@ var note:=""
 var previous_mouse:Input.MouseMode
 
 func _ready():
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hide()
@@ -153,49 +155,49 @@ func count(of:int) -> String:
 func _draw():
 	if book==null: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
-	draw_rect(Rect2(0,0,1200,720),Color("07101a99"))
-	draw_rect(Rect2(76,40,1048,586),Color("0d1b25f5"))
-	draw_rect(Rect2(76,40,1048,586),Color("a98a55"),false,2)
-	draw_line(Vector2(310,104),Vector2(310,590),Color("a98a5555"),1)
-	draw_line(Vector2(806,104),Vector2(806,590),Color("a98a5555"),1)
-	Fx.text(self,"Choose a spell",Vector2(98,82),400,30,Fx.GOLD)
+	Style.desk(self)
+	Style.panel(self,Rect2(74,39,1052,592))
+	Style.panel(self,Rect2(87,105,223,493),Style.INDIGO)
+	Style.page(self,Rect2(806,108,308,476))
+	draw_line(Vector2(322,128),Vector2(787,128),Style.GOLD)
+	Style.title(self,Rect2(90,43,345,60),"Choose a spell",26)
 	Fx.text(self,"Debug (F3): every spell is open" if book.debug else "Time stands still",Vector2(700,80),404,17,Fx.CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
 	_draw_side()
 	_draw_list()
 	if not ids.is_empty():
 		if ids[at]<0: _draw_talisman(talismans().made[-1-ids[at]])
 		else: _draw_spell(ids[at])
-	Fx.text(self,"↑ ↓  Spell      ← →  Category      Enter or click  Ready it, F casts it      1 – 9  Quick key      Q  Back (then B to learn more)",Vector2(98,614),1006,15,Fx.DIM)
-	draw_rect(Rect2(0,632,1200,88),Color("0a151e"))
+	Fx.text(self,"↑ ↓  Spell      ← →  Category      Enter or click  Ready it, F casts it      1 – 9  Quick key      Q  Back (then B to learn more)",Vector2(98,617),1006,15,Style.MUTED)
+	Style.panel(self,Rect2(51,636,1098,65))
 	Fx.quick_bar(self,book,caster,650)
 
 func _draw_side():
 	for i in lines.size():
 		var y:=SIDE.y+i*LINE_H
 		if lines[i] is String:
-			Fx.text(self,lines[i],Vector2(100,y+17),190,11,Color("a98a55"))
+			Fx.text(self,lines[i],Vector2(100,y+17),190,11,Style.GOLD)
 			continue
 		var of:int=lines[i]
 		var some:=not choices(of).is_empty()
 		var tint:Color=Fx.PALE if of<0 else (Fx.GOLD if of==TALISMANS else Book.CATEGORIES[of][1])
 		if of==school:
-			draw_rect(Rect2(SIDE.x,y,212,LINE_H-1),Color("284546"))
+			Style.selected(self,Rect2(SIDE.x,y,212,LINE_H-1))
 			draw_rect(Rect2(SIDE.x,y,3,LINE_H-1),tint)
-		Fx.text(self,"All spells" if of<0 else ("Your talismans" if of==TALISMANS else Book.CATEGORIES[of][0]),Vector2(102,y+16),140,15,tint if some else Color(Fx.DIM,.45))
-		Fx.text(self,count(of),Vector2(238,y+15),60,12,Fx.DIM if some else Color(Fx.DIM,.35),HORIZONTAL_ALIGNMENT_RIGHT)
+		Fx.text(self,"All spells" if of<0 else ("Your talismans" if of==TALISMANS else Book.CATEGORIES[of][0]),Vector2(102,y+16),140,15,tint if some else Color(Style.MUTED,.45))
+		Fx.text(self,count(of),Vector2(238,y+15),60,12,Style.MUTED if some else Color(Style.MUTED,.35),HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _draw_list():
 	var title:String="All spells" if school<0 else ("Your talismans" if school==TALISMANS else Book.CATEGORIES[school][0])
-	Fx.text(self,title.to_upper(),Vector2(330,122),260,13,Fx.DIM)
-	Fx.text(self,"LEFT" if school==TALISMANS else "QI",Vector2(700,122),70,13,Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+	Fx.text(self,title.to_upper(),Vector2(330,122),260,13,Style.MUTED)
+	Fx.text(self,"LEFT" if school==TALISMANS else "QI",Vector2(700,122),70,13,Style.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	for n in range(top,mini(ids.size(),top+ROWS)):
 		var id:int=ids[n]
 		var y:=LIST.position.y+(n-top)*ROW_H
-		if n==at: draw_rect(Rect2(LIST.position.x,y,LIST.size.x,ROW_H-1),Color("40392a"))
+		if n==at: Style.selected(self,Rect2(LIST.position.x,y,LIST.size.x,ROW_H-1))
 		if id<0:
 			var tal:Dictionary=talismans().made[-1-id]
 			draw_rect(Rect2(LIST.position.x,y+4,4,ROW_H-9),talismans().colour(tal))
-			Fx.text(self,tal.name,Vector2(354,y+21),330,17,Fx.GOLD if talismans().armed==-1-id else (Fx.PALE if tal.count>0 else Fx.DIM))
+			Fx.text(self,tal.name,Vector2(354,y+21),330,17,Fx.GOLD if talismans().armed==-1-id else (Fx.PALE if tal.count>0 else Style.MUTED))
 			Fx.text(self,str(tal.count),Vector2(700,y+21),70,16,Fx.PALE if tal.count>0 else Color("e08a72"),HORIZONTAL_ALIGNMENT_RIGHT)
 			continue
 		var kind:Array=Book.CATEGORIES[Book.category_of(id)]
@@ -204,35 +206,35 @@ func _draw_list():
 		var usable:bool=book.allowed(id) and (caster==null or (caster.timers[id]<=0 and caster.qi>=cost))
 		var slot:=book.slots.find(id)
 		if slot>=0: Fx.text(self,str(slot+1),Vector2(332,y+21),16,15,Fx.CYAN)
-		Fx.text(self,Book.DATA[id][0],Vector2(354,y+21),240 if school<0 else 330,17,Fx.GOLD if id==book.ready else (Fx.PALE if usable else Fx.DIM))
+		Fx.text(self,Book.DATA[id][0],Vector2(354,y+21),240 if school<0 else 330,17,Fx.GOLD if id==book.ready else (Fx.PALE if usable else Style.MUTED))
 		if school<0: Fx.text(self,kind[0],Vector2(594,y+20),116,12,Color(kind[1],.75),HORIZONTAL_ALIGNMENT_RIGHT)
 		var cooling:bool=caster!=null and caster.timers[id]>0
 		Fx.text(self,"%.1f s"%caster.timers[id] if cooling else (str(cost)+("+" if id==Book.PALM else "")),Vector2(712,y+21),58,16,Fx.PALE if usable else Color("e08a72"),HORIZONTAL_ALIGNMENT_RIGHT)
 	if ids.size()>ROWS:
 		var part:=float(ROWS)/ids.size()
-		draw_rect(Rect2(794,LIST.position.y,5,LIST.size.y),Color("22343c"))
-		draw_rect(Rect2(794,LIST.position.y+LIST.size.y*top/ids.size(),5,LIST.size.y*part),Fx.DIM)
+		draw_rect(Rect2(794,LIST.position.y,5,LIST.size.y),Color("56402e"))
+		draw_rect(Rect2(794,LIST.position.y+LIST.size.y*top/ids.size(),5,LIST.size.y*part),Style.MUTED)
 
 func _draw_talisman(tal:Dictionary):
-	Fx.text(self,tal.name,Vector2(822,140),280,22,talismans().colour(tal))
+	Fx.text(self,tal.name,Vector2(822,140),280,22,Style.RED)
 	Desk.thumbnail(self,tal,Rect2(822,164,120,186))
-	Fx.text(self,Desk.Signs.ABOUT[tal.form][1],Vector2(822,380),280,16,Fx.PALE)
-	Fx.text(self,"%d left     ·     strength %d%%"%[tal.count,roundi(tal.strength*100)],Vector2(822,406),280,16,Fx.CYAN)
-	Fx.text(self,"Make copies at the desk (T)",Vector2(822,432),280,16,Fx.DIM)
-	Fx.text(self,note,Vector2(822,464),280,16,Fx.CYAN)
+	Fx.text(self,Desk.Signs.ABOUT[tal.form][1],Vector2(822,380),280,16,Style.INK)
+	Fx.text(self,"%d left     ·     strength %d%%"%[tal.count,roundi(tal.strength*100)],Vector2(822,406),280,16,Style.JADE)
+	Fx.text(self,"Make copies at the desk (T)",Vector2(822,432),280,16,Style.FADED)
+	Fx.text(self,note,Vector2(822,464),280,16,Style.JADE)
 
 func _draw_spell(id:int):
 	var row:Array=Book.DATA[id]
 	var kind:Array=Book.CATEGORIES[Book.category_of(id)]
-	Fx.text(self,row[0],Vector2(822,140),280,24,kind[1])
-	Fx.text(self,kind[0],Vector2(822,166),280,15,Fx.DIM)
-	Fx.text(self,"8% to 100% of your qi" if id==Book.PALM else "%d qi     ·     %.1f s cooldown"%[row[3],row[4]],Vector2(822,204),280,17,Fx.PALE)
-	Fx.text(self,"Realm:  "+Book.realm_name(id),Vector2(822,230),280,17,Fx.PALE if book.allowed(id) else Color("e08a72"))
-	if caster!=null: Fx.text(self,"You have %d qi"%int(caster.qi),Vector2(822,256),280,17,Fx.CYAN)
-	draw_multiline_string(ThemeDB.fallback_font,Vector2(822,296),Book.EFFECTS[row[2]],HORIZONTAL_ALIGNMENT_LEFT,280,18,-1,Fx.PALE)
-	Fx.text(self,note,Vector2(822,408),280,16,Fx.CYAN)
-	draw_rect(PICTURE,Color("071017"))
-	draw_rect(PICTURE,Color(kind[1],.35),false,1)
+	Fx.text(self,row[0],Vector2(822,140),280,24,Style.RED)
+	Fx.text(self,kind[0],Vector2(822,166),280,15,Style.FADED)
+	Fx.text(self,"8% to 100% of your qi" if id==Book.PALM else "%d qi     ·     %.1f s cooldown"%[row[3],row[4]],Vector2(822,204),280,17,Style.INK)
+	Fx.text(self,"Realm:  "+Book.realm_name(id),Vector2(822,230),280,17,Style.INK if book.allowed(id) else Style.RED)
+	if caster!=null: Fx.text(self,"You have %d qi"%int(caster.qi),Vector2(822,256),280,17,Style.JADE)
+	draw_multiline_string(ThemeDB.fallback_font,Vector2(822,296),Book.EFFECTS[row[2]],HORIZONTAL_ALIGNMENT_LEFT,280,18,-1,Style.INK)
+	Fx.text(self,note,Vector2(822,408),280,16,Style.JADE)
+	draw_rect(PICTURE,Color("1b1512"))
+	draw_rect(PICTURE,kind[1],false,2)
 	var file:=Props.picture(id)
 	if file=="":
 		# No painted sprite: the ball of qi it throws.
@@ -245,5 +247,4 @@ func _draw_spell(id:int):
 	var frame:=frames-1 if file in ["white_lotus","soul_rose","sky_gate","black_book","purple_eye","vine"] else 0
 	var room:=PICTURE.size-Vector2(24,16)
 	var shown:=cut*minf(minf(room.x/cut.x,room.y/cut.y),4)
-	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	draw_texture_rect_region(pic,Rect2(PICTURE.get_center()-shown*.5,shown),Rect2(Vector2(frame*cut.x,0),cut))
