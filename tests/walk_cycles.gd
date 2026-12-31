@@ -63,6 +63,10 @@ func run():
 		var phase:=w.phase
 		people.advance(self,crowd,1.0/30)
 		assert(w.phase==phase)
+		for dir in [Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN,Vector2.UP]:
+			w.heading=dir
+			people.advance(self,crowd,1.0/60)
+			assert(w.sprite.frame in [0,12])
 		crowd.root.free()
 	world.free()
 	print("Walk cycles passed: 5 townsfolk, 72 realm variants, 54 guardians.")
