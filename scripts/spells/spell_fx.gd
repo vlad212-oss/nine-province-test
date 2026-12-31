@@ -84,13 +84,16 @@ static func shot(canvas,time:float,pr:Dictionary):
 		canvas.at(at)
 		var tail:Vector2=canvas.spot(at)
 		var f:float=1.0-float(j)/pr.trail.size()
-		if q<.53:
+		if pr.has("art"):   # a thin trail, so the sprite in front stays clear
+			if j>1: Art.dot_pixel(canvas,tail,r*.16*f,Color(tint,.5*f),q)
+		elif q<.53:
 			Art.dot_pixel(canvas,tail,r*.25*f,Color(tint,.44*f),q)
 		else:
 			canvas.draw_circle(tail,r*.48*f,Color(tint,.24*f))
 			for side in [-1,1]:
 				var wisp:Vector2=Vector2.from_angle(time*7-j*.8)*side*r*.68*f
 				canvas.draw_circle(tail+wisp,1+r*.06*f,Color(tint.lightened(.5),.7*f))
+	if pr.has("art"): return   # a sprite flies here instead
 	canvas.at(pr.pos)
 	Art.core(canvas,canvas.spot(pr.pos),r,school,tint,q,time,true)
 

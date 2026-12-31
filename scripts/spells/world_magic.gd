@@ -6,12 +6,19 @@ const Book=preload("res://scripts/spells/catalog.gd")
 const Fx=preload("res://scripts/spells/spell_fx.gd")
 const Canvas=preload("res://scripts/spells/fx_canvas.gd")
 const Dummy=preload("res://scripts/spells/training_dummy.gd")
+const Props=preload("res://scripts/spells/spell_props.gd")
 ## Qi gathered from a beaten beast, by realm.
 const BEAST_QI:=[5,15,40,120,350,900,2500,6000]
 const NOVA_RANGE:=12.0
 var g                 # the map
 var book:Book
 var canvas:=Canvas.new()   # spell effects, standing in the world
+var props:=Props.new()     # spell sprites, standing in the world
+var paper:=preload("res://scripts/talismans/talisman_magic.gd").new()
+var picture_id:=0          # a spell shown large on the screen for a moment
+var picture_time:=0.0
+var rebirth_id:=0
+var mirror_id:=0
 var qi:=100.0
 var health:=5.0
 var charge:=0.0       # qi in the palm you are holding, 0 when you are not
@@ -92,12 +99,17 @@ func _lose(beast):
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	hide()
 
 func setup(map,new_book:Book):
 	g=map
 	book=new_book
 	g.world.add_child(canvas)
+	props.g=g
+	g.world.add_child(props)
+	paper.g=g
+	paper.m=self
 	timers.resize(Book.DATA.size())
 	zones=Zones.build(g)
 	qi=max_qi()
@@ -163,6 +175,9 @@ func reset():
 	let_go()
 	shots.clear()
 	bursts.clear()
+	props.clear()
+	paper.clear()
+	picture_time=0
 	pulse=0
 	decoy_time=0
 	canvas.begin(g.camera)
@@ -183,6 +198,7 @@ func handle(event:InputEvent) -> bool:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			let_go()
+			paper.book.armed=-1
 			book.cycle(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
 			return true
 	if event is InputEventKey and not event.pressed and event.physical_keycode==KEY_F and charge>0:
@@ -191,7 +207,10 @@ func handle(event:InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key:int=event.physical_keycode
 		if key==KEY_F:
-			if book.ready==Book.PALM: gather()
+			if paper.book.armed>=0:
+				_rise()
+				paper.use()
+			elif book.ready==Book.PALM: gather()
 			else: cast()
 			return true
 		if key==KEY_M:
@@ -200,6 +219,7 @@ func handle(event:InputEvent) -> bool:
 			return true
 		if key>=KEY_1 and key<=KEY_9:
 			let_go()
+			paper.book.armed=-1
 			book.select(key-KEY_1)
 			return true
 	return false
@@ -277,11 +297,18 @@ func cast():
 	if effect in ["fury","sacrifice"]: health-=1
 	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,g.pitch).rotated(Vector3.UP,g.yaw)
 	var flat:=Vector2(-sin(g.yaw),-cos(g.yaw))
+	props.cast(id,g.player_pos,flat)
+	picture_id=id
+	picture_time=1.1
 	match effect:
 		"ward": guard=maxf(guard,1.1+power*.035)
-		"reflect": mirror=4
+		"reflect":
+			mirror=4
+			mirror_id=id
 		"focus": qi=minf(max_qi(),qi+35)
-		"rebirth": rebirth=15
+		"rebirth":
+			rebirth=15
+			rebirth_id=id
 		"slow": slow=5
 		"haste": haste=6
 		"fury": boost=8
@@ -302,12 +329,15 @@ func cast():
 			for dummy in near:
 				if dummy.spot.distance_to(g.player_pos)<=NOVA_RANGE and g.in_sight(g.player_pos+Vector3.UP*1.5,dummy.centre()):
 					strike(dummy,power*2 if effect=="sacrifice" else power,effect)
+					props.land(id,dummy.spot)
 		_:
 			var spread:=2 if effect in ["fan","burnfan"] else 0
 			var from:Vector3=g.player_pos+Vector3.UP*preload("res://scripts/player_scale.gd").PALM
 			for i in range(-spread,spread+1):
 				var ray:=dir.rotated(Vector3.UP,i*.145)
-				shots.append({"pos":_ahead(from,ray),"vel":ray*row[6],"skill":id,"life":2.6,"trail":[]})
+				var pr:={"pos":_ahead(from,ray),"vel":ray*row[6],"skill":id,"life":2.6,"trail":[]}
+				props.dress(pr)
+				shots.append(pr)
 			pulse=.12
 
 ## Walks the whole way in tiny steps, so a blink stops at walls. Void Walk
@@ -367,7 +397,13 @@ func tick(dt:float):
 		bursts[i][1]+=dt
 		if bursts[i][1]>.45: bursts.remove_at(i)
 	for i in range(shots.size()-1,-1,-1):
-		if _fly(shots[i],dt): shots.remove_at(i)
+		if _fly(shots[i],dt):
+			props.drop(shots[i])
+			shots.remove_at(i)
+		elif shots[i].has("art"): props.follow(shots[i],time)
+	paper.tick(dt)
+	picture_time=maxf(0,picture_time-dt)
+	props.tick(dt)
 	paint()
 	queue_redraw()
 
@@ -405,11 +441,19 @@ func _fly(pr:Dictionary,dt:float) -> bool:
 			return true
 		for dummy in near:
 			if dummy.down<=0 and next.distance_to(dummy.centre())<pr.get("reach",row[7]) and g.in_sight(next,dummy.centre()):
+				if pr.has("tal"):   # talismans fly on through enemies
+					if dummy not in pr.hurt:
+						pr.hurt.append(dummy)
+						paper.touch(pr.tal,dummy)
+						bursts.append([next,0.0,Book.SCHOOLS[row[1]][3],1.3,.6])
+					continue
 				_land(dummy,row,next,pr.get("power",row[5]),Fx.detail(pr))
+				props.land(pr.skill,dummy.spot)
 				return true
 		pr.pos=next
 		if next.y<g.height_at(next.x,next.z) or g.solid_at(next):
 			bursts.append([next,0.0,Book.SCHOOLS[row[1]][3],1.0,Fx.detail(pr)])
+			if next.y<g.height_at(next.x,next.z)+.3: props.stick(pr.skill,props.ground(Vector2(next.x,next.z)))
 			return true
 	return pr.life<=0
 
@@ -438,6 +482,7 @@ func _draw():
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(1200,720))
 	var camera:Camera3D=g.camera
 	for dummy in near: _draw_dummy(dummy,camera)
+	_draw_pictures()
 	if pulse>0: Fx.release_flash(self,pulse,pulse_id,pulse_q)
 	draw_arc(Vector2(600,360),7,0,TAU,24,Color(Fx.PALE,.8),1.5,true)
 	draw_circle(Vector2(600,360),1.6,Fx.CYAN)
@@ -445,6 +490,25 @@ func _draw():
 	if hurt_flash>0: draw_rect(Rect2(5,5,1190,710),Color("ff684f",hurt_flash*2.2),false,10)
 	if feedback_time>0: Fx.text(self,feedback,Vector2(300,412),600,18,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	_draw_hud()
+
+## Spells that show something on yourself: a feather, an eye, a book, a bell.
+func _draw_pictures():
+	if mirror>0 and mirror_id==53:
+		var bell:=Props.art("golden_bell")
+		draw_texture_rect(bell,Rect2(-60,-330,1320,1540),false,Color(1,1,1,.3*minf(1,mirror*2)))
+	if rebirth>0 and rebirth_id==31:
+		draw_texture_rect(Props.art("red_feather"),Rect2(1060,430+sin(time*2)*6,64,96),false,Color(1,1,1,minf(1,rebirth)))
+	if picture_time<=0: return
+	var age:=1.1-picture_time
+	var fade:=Color(1,1,1,minf(1,picture_time*4))
+	match picture_id:
+		64: _frame("purple_eye",mini(3,int(age*7)),Rect2(440,120,320,160),fade)
+		102: _frame("black_book",mini(3,int(age*6)),Rect2(456,380,288,192),fade)
+
+func _frame(file:String,n:int,box:Rect2,tint:Color):
+	var pic:=Props.art(file)
+	var wide:float=float(pic.get_width())/Props.FRAMES[file]
+	draw_texture_rect_region(pic,box,Rect2(n*wide,0,wide,pic.get_height()),tint)
 
 func _draw_dummy(dummy,camera:Camera3D):
 	var head:Vector3=dummy.spot+Vector3.UP*2.4
@@ -455,9 +519,11 @@ func _draw_dummy(dummy,camera:Camera3D):
 	var p:=camera.unproject_position(head)
 	draw_rect(Rect2(p-Vector2(35,0),Vector2(70,5)),Color("2b1720"))
 	draw_rect(Rect2(p-Vector2(35,0),Vector2(70*dummy.hp/full,5)),Color("ff684f"))
-	var word:String="Beaten" if dummy.down>0 else dummy.status()
-	if word!="": Fx.text(self,word,p+Vector2(-60,-8),120,15,Fx.CYAN,HORIZONTAL_ALIGNMENT_CENTER)
-	if dummy.number_time>0: Fx.text(self,dummy.number,p+Vector2(-60,-26-26*(1-dummy.number_time)),120,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if dummy.down>0: Fx.text(self,"Beaten",p+Vector2(-60,-8),120,15,Fx.CYAN,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		var icons:Array=dummy.states()
+		for i in icons.size(): draw_texture_rect(Props.art("state_"+icons[i]),Rect2(p+Vector2((i-icons.size()*.5)*28+2,-30),Vector2(24,24)),false)
+	if dummy.number_time>0: Fx.text(self,dummy.number,p+Vector2(-60,-38-26*(1-dummy.number_time)),120,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _draw_hud():
 	if book.debug:
@@ -469,7 +535,9 @@ func _draw_hud():
 	var wait:float=timers[book.ready]
 	var price:="%d qi"%row[3]
 	if book.ready==Book.PALM: price="%d qi   ·   release F"%int(charge) if charge>0 else "hold F to charge"
-	Fx.text(self,"%s   ·   %s"%[row[0],"%.1f s"%wait if wait>0 else price],Vector2(300,594),600,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var held:Dictionary=paper.book.ready()
+	if not held.is_empty(): Fx.text(self,"%s   ·   %s"%[held.name,"none left" if held.count<=0 else "%d left"%held.count],Vector2(300,594),600,20,paper.book.colour(held),HORIZONTAL_ALIGNMENT_CENTER)
+	else: Fx.text(self,"%s   ·   %s"%[row[0],"%.1f s"%wait if wait>0 else price],Vector2(300,594),600,20,Fx.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(66,582,180,9),Color("0b1a25cc"))
 	draw_rect(Rect2(66,582,180*qi/max_qi(),9),Color("5fd3e8"))
 	Fx.text(self,"Qi %d / %d"%[int(qi),int(max_qi())],Vector2(66,576),160,14,Fx.PALE)

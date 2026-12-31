@@ -28,6 +28,11 @@ const LIST := {
 	"Lamp oil":["lamp_oil",15,"ware","Small oil flask"],
 	"Hemp rope":["hemp_rope",50,"ware","Coiled rope"],
 	"Travel pack":["travel_pack",250,"ware","Cloth backpack"],
+	# For making talismans, see scripts/talismans
+	"Talisman Primer":["talisman_primer",500,"ware","Thin thread-bound book with a yellow slip on the cover"],
+	"Talisman paper":["talisman_paper",20,"ware","Small stack of yellow slips"],
+	"Talisman ink":["talisman_ink",60,"ware","Ink stone with black ink"],
+	"Beast blood ink":["beast_blood_ink",2*Money.SILVER,"ware","Small jar of dark red ink"],
 	# One material per beast, in the order of the beast list
 	"Jade antler":["jade_antler",4_000,"bone","Antler with glowing jade tips"],
 	"Moon fox pelt":["moon_fox_pelt",5_000,"pelt","Pale blue-white fox fur"],

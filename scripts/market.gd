@@ -4,15 +4,15 @@ const Items := preload("res://scripts/items.gd")
 const Money := Items.Money
 const Save := preload("res://scripts/safe_save.gd")
 const SAVE_PATH := "user://nine_provinces_bag.cfg"
-# Name, awning, two wares and the beast materials this shop takes. Prices and
-# pictures are in items.gd.
+# Name, awning, two wares, the beast materials this shop takes, and more wares
+# if it has any. Prices and pictures are in items.gd.
 const TRADES := [
 	["Blacksmith","ad3826","Iron jian","Whetstone",["bone"]],
 	["Clothing Shop","864c84","Travel robe","Silk sash",["pelt"]],
 	["Pawnshop","896323","Bronze mirror","Old pendant",[]],
-	["Apothecary","38785a","Ginseng","Herbal salve",["core"]],
+	["Apothecary","38785a","Ginseng","Herbal salve",["core"],["Beast blood ink"]],
 	["Tea House","638339","Cloud tea","Jasmine cakes",[]],
-	["Bookseller","395784","Brush set","Sword manual",[]],
+	["Bookseller","395784","Brush set","Sword manual",[],["Talisman Primer","Talisman paper","Talisman ink"]],
 	["Bowyer","865038","Horn bow","Arrow bundle",[]],
 	["Pottery","b35e39","Celadon bowl","Glazed vase",[]],
 	["Bakery","c38232","Sesame bun","Lotus cake",[]],
@@ -92,9 +92,14 @@ func refresh(pos:Vector3,player:bool):
 	var trade:=nearby(pos) if player else -1
 	prompt.text=("E   ·   "+TRADES[trade][0]) if trade>=0 else ""
 
+## What a shop sells. It comes first in the list of wares.
+static func stock(trade:int) -> Array:
+	var row:Array=TRADES[trade]
+	return [row[2],row[3]]+(row[5] if row.size()>5 else [])
+
 func wares() -> Array:
 	var row:Array=TRADES[active]
-	var list:=[row[2],row[3]]
+	var list:=stock(active)
 	# Pawnshops take anything, some shops take beast materials.
 	for item in bag:
 		if item not in list and (active==2 or Items.kind(item) in row[4]): list.append(item)
@@ -104,7 +109,7 @@ func exchange(buy:bool) -> String:
 	var item:String=wares()[cursor]
 	var cost:=Items.price(item)
 	if buy:
-		if cursor>=2: return "This item is accepted for resale only."
+		if cursor>=stock(active).size(): return "This item is accepted for resale only."
 		if copper<cost: return "Not enough money."
 		copper-=cost
 		bag[item]=bag.get(item,0)+1
@@ -133,7 +138,7 @@ func buyers(item:String) -> String:
 	var names:=PackedStringArray()
 	for i in TRADES.size():
 		var row:Array=TRADES[i]
-		if i==2 or item in [row[2],row[3]] or Items.kind(item) in row[4]: names.append(row[0])
+		if i==2 or item in stock(i) or Items.kind(item) in row[4]: names.append(row[0])
 	return ", ".join(names)
 
 func draw_menu(message:String=""):

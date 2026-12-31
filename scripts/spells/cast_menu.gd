@@ -6,7 +6,9 @@ const Fx=preload("res://scripts/spells/spell_fx.gd")
 const ROWS:=13
 const ROW_H:=32
 const LIST:=Rect2(318,142,470,ROWS*ROW_H)
-const SCHOOLS:=Rect2(96,142,206,15*28)
+const Desk:=preload("res://scripts/talismans/desk.gd")
+const SCHOOLS:=Rect2(96,142,206,16*28)
+var TALISMANS:=Book.SCHOOLS.size()   # stands after the last school. Talismans have ids below 0.
 var book:Book
 var caster            # anything with qi and timers; may be null
 var school:=-1        # -1 lists every school
@@ -27,9 +29,15 @@ func open(new_book:Book,new_caster):
 	previous_mouse=Input.mouse_mode
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	note=""
-	if school>=0 and Book.DATA[book.ready][1]!=school: school=-1
-	fill()
-	move_to(maxi(0,ids.find(book.ready)))
+	var pile=talismans()
+	if pile!=null and pile.armed>=0:
+		school=TALISMANS
+		fill()
+		move_to(pile.armed)
+	else:
+		if school>=0 and Book.DATA[book.ready][1]!=school: school=-1
+		fill()
+		move_to(maxi(0,ids.find(book.ready)))
 	show()
 
 func close():
@@ -37,8 +45,17 @@ func close():
 	book.save()
 	Input.mouse_mode=previous_mouse
 
+## Your talismans, or null in the spirit arena.
+func talismans():
+	return caster.paper.book if caster!=null and "paper" in caster else null
+
+func choices(of:int) -> Array:
+	if of!=TALISMANS: return book.choices(of)
+	var pile=talismans()
+	return [] if pile==null else range(pile.made.size()).map(func(i): return -1-i)
+
 func fill():
-	ids=book.choices(school)
+	ids=choices(school)
 	at=0
 	top=0
 	queue_redraw()
@@ -57,18 +74,24 @@ func scroll(step:int):
 
 func change_school(step:int):
 	# Skip schools without a learned spell.
-	for i in Book.SCHOOLS.size()+1:
-		school=wrapi(school+step,-1,Book.SCHOOLS.size())
-		if not book.choices(school).is_empty(): break
+	for i in Book.SCHOOLS.size()+2:
+		school=wrapi(school+step,-1,TALISMANS+1)
+		if not choices(school).is_empty(): break
 	fill()
 
 func ready_spell():
 	if ids.is_empty(): return
+	var pile=talismans()
+	if ids[at]<0:
+		pile.armed=-1-ids[at]
+		close()
+		return
 	if not book.allowed(ids[at]):
 		note="Reach %s first"%Book.realm_name(ids[at])
 		queue_redraw()
 		return
 	book.ready=ids[at]
+	if pile!=null: pile.armed=-1
 	close()
 
 func handle(event:InputEvent):
@@ -89,7 +112,7 @@ func handle(event:InputEvent):
 						ready_spell()
 					elif SCHOOLS.has_point(p):
 						var pick:=int((p.y-SCHOOLS.position.y)/28)-1
-						if not book.choices(pick).is_empty():
+						if not choices(pick).is_empty():
 							school=pick
 							fill()
 		return
@@ -106,7 +129,10 @@ func handle(event:InputEvent):
 		KEY_RIGHT,KEY_D: change_school(1)
 		KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_F: ready_spell()
 		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9:
-			if not ids.is_empty():
+			if not ids.is_empty() and ids[at]<0:
+				note="Talismans cannot go on a quick key yet"
+				queue_redraw()
+			elif not ids.is_empty():
 				note="%s is on key %d"%[Book.DATA[ids[at]][0],key-KEY_1+1] if book.equip(ids[at],key-KEY_1) else "Could not save"
 				queue_redraw()
 
@@ -119,19 +145,25 @@ func _draw():
 	Fx.text(self,"Choose a spell",Vector2(98,96),400,30,Fx.GOLD)
 	Fx.text(self,"Debug (F3)     ·     all %d spells"%ids.size() if book.debug and school<0 else ("Debug (F3)" if book.debug else "Time stands still     ·     %d learned"%book.known.size()),Vector2(700,94),404,17,Fx.CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
 	Fx.text(self,"SCHOOL",Vector2(104,130),180,14,Fx.DIM)
-	for i in range(-1,Book.SCHOOLS.size()):
+	for i in range(-1,TALISMANS+1):
 		var y:=SCHOOLS.position.y+(i+1)*28
-		var tint:Color=Fx.PALE if i<0 else Book.SCHOOLS[i][3]
+		var tint:Color=Fx.PALE if i<0 else (Fx.GOLD if i==TALISMANS else Book.SCHOOLS[i][3])
 		if i==school: draw_rect(Rect2(SCHOOLS.position.x,y,SCHOOLS.size.x,27),Color("284546"))
-		var some:=not book.choices(i).is_empty()
-		Fx.text(self,"All schools" if i<0 else Book.SCHOOLS[i][0],Vector2(104,y+19),190,16,tint if some else Color(Fx.DIM,.4))
+		var some:=not choices(i).is_empty()
+		Fx.text(self,"All schools" if i<0 else ("Your talismans" if i==TALISMANS else Book.SCHOOLS[i][0]),Vector2(104,y+19),190,16,tint if some else Color(Fx.DIM,.4))
 	Fx.text(self,"SPELL",Vector2(330,130),180,14,Fx.DIM)
-	Fx.text(self,"QI",Vector2(700,130),70,14,Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+	Fx.text(self,"LEFT" if school==TALISMANS else "QI",Vector2(700,130),70,14,Fx.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 	for n in range(top,mini(ids.size(),top+ROWS)):
 		var id:int=ids[n]
-		var row:Array=Book.DATA[id]
 		var y:=LIST.position.y+(n-top)*ROW_H
 		if n==at: draw_rect(Rect2(LIST.position.x,y,LIST.size.x,ROW_H-1),Color("40392a"))
+		if id<0:
+			var tal:Dictionary=talismans().made[-1-id]
+			draw_rect(Rect2(LIST.position.x,y+5,4,ROW_H-11),talismans().colour(tal))
+			Fx.text(self,tal.name,Vector2(354,y+22),330,18,Fx.GOLD if talismans().armed==-1-id else (Fx.PALE if tal.count>0 else Fx.DIM))
+			Fx.text(self,str(tal.count),Vector2(700,y+22),70,17,Fx.PALE if tal.count>0 else Color("e08a72"),HORIZONTAL_ALIGNMENT_RIGHT)
+			continue
+		var row:Array=Book.DATA[id]
 		draw_rect(Rect2(LIST.position.x,y+5,4,ROW_H-11),Book.SCHOOLS[row[1]][3])
 		var cost:=Book.cost(id,caster.max_qi() if caster!=null else 100.0)
 		var usable:bool=book.allowed(id) and (caster==null or (caster.timers[id]<=0 and caster.qi>=cost))
@@ -144,7 +176,16 @@ func _draw():
 		var part:=float(ROWS)/ids.size()
 		draw_rect(Rect2(792,LIST.position.y,5,LIST.size.y),Color("22343c"))
 		draw_rect(Rect2(792,LIST.position.y+LIST.size.y*top/ids.size(),5,LIST.size.y*part),Fx.DIM)
-	if not ids.is_empty():
+	if not ids.is_empty() and ids[at]<0:
+		var tal:Dictionary=talismans().made[-1-ids[at]]
+		Fx.text(self,tal.name,Vector2(822,172),280,22,talismans().colour(tal))
+		Desk.thumbnail(self,tal,Rect2(822,196,120,186))
+		Fx.text(self,Desk.Signs.ABOUT[tal.form][1],Vector2(822,412),280,16,Fx.PALE)
+		Fx.text(self,"%d left     ·     strength %d%%"%[tal.count,roundi(tal.strength*100)],Vector2(822,438),280,16,Fx.CYAN)
+		Fx.text(self,"Click or Enter    Ready it, then F",Vector2(822,472),280,16,Fx.GOLD)
+		Fx.text(self,"Make copies at the desk (T)",Vector2(822,498),280,16,Fx.DIM)
+		Fx.text(self,note,Vector2(822,530),280,16,Fx.CYAN)
+	elif not ids.is_empty():
 		var row:Array=Book.DATA[ids[at]]
 		Fx.text(self,row[0],Vector2(822,172),280,24,Book.SCHOOLS[row[1]][3])
 		Fx.text(self,Book.SCHOOLS[row[1]][0],Vector2(822,200),280,15,Fx.DIM)

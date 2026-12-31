@@ -64,6 +64,7 @@ var spellbook:=preload("res://scripts/spells/spellbook.gd").new()
 var cultivation:=preload("res://scripts/cultivation/breakthrough.gd").new()
 var magic:=preload("res://scripts/spells/world_magic.gd").new()
 var cast_menu:=preload("res://scripts/spells/cast_menu.gd").new()
+var desk:=preload("res://scripts/talismans/desk.gd").new()
 var world: Node3D
 var camera: Camera3D
 var hud_label: Label
@@ -141,11 +142,16 @@ func _ready() -> void:
 	overlay.add_child(cast_menu)
 	bag_view.market=market
 	overlay.add_child(bag_view)
+	desk.market=market
+	desk.magic=magic
+	desk.talismans=magic.paper.book
+	overlay.add_child(desk)
 	cultivation.spellbook=spellbook
 	cultivation.world=self
 	spellbook.book.path=cultivation
 	cultivation.cast_menu=cast_menu
 	magic.setup(self,spellbook.book)
+	magic.paper.book.restore()
 	_update_camera(0.0)
 
 # ---------------------------------------------------------------- scene ---
@@ -2278,7 +2284,7 @@ func _build_hud() -> void:
 
 func _refresh_help() -> void:
 	if player_mode:
-		help_label.text = "F cast · Q choose spell · 1–9 quick · B learn spells · I bag · E trade · Shift sprint · Space jump · CapsLock qi-run · M meditate · C cultivate · Tab camera"
+		help_label.text = "F cast · Q spells · 1–9 quick · B learn · T talismans · I bag · E trade · Shift sprint · Space jump · CapsLock qi-run · M meditate · C cultivate · Tab camera"
 	else:
 		help_label.text = "FREE CAM  B spells · WASD fly · mouse look · Q/E turn · R/F up/down · Shift fast · wheel speed · Tab/V player · C cultivate · F2 FPS"
 
@@ -2316,6 +2322,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if bag_view.visible:
 		bag_view.handle(event)
 		return
+	if desk.visible:
+		desk.handle(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_B and market.active<0:
 		if cultivation.visible and cultivation.mode==cultivation.Mode.FIGHT:
 			cultivation.fight.keys.clear()
@@ -2335,6 +2344,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if player_mode and market.handle(event,player_pos): return
 	if player_mode and magic.handle(event): return
+	if player_mode and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_T:
+		magic.let_go()
+		desk.open()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_I:
 		bag_view.open()
 		return
@@ -2406,7 +2419,7 @@ func _key(code: Key) -> bool:
 
 func _process(delta: float) -> void:
 	magic.visible=player_mode and market.active<0 and not cultivation.visible
-	if market.active>=0 or cultivation.visible or spellbook.visible or cast_menu.visible or bag_view.visible:
+	if market.active>=0 or cultivation.visible or spellbook.visible or cast_menu.visible or bag_view.visible or desk.visible:
 		magic.let_go()
 		return
 	time += delta

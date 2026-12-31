@@ -14,10 +14,12 @@ var tilt:=0.0
 var sway:=0.0
 var flash:=0.0
 var bound:=0.0
+var frozen:=false  # bound by ice, for the picture above its head
 var mark:=0.0
 var burn:=0.0
 var poison:=0.0
 var next_tick:=0.0
+var wet:=0.0
 var potency:=1.0   # strength of the one who set the burn or poison
 var number:=""
 var number_time:=0.0
@@ -65,6 +67,8 @@ func hit(amount:int,effect:String):
 	sway=1
 	number="−%d"%amount
 	number_time=.9
+	if effect in ["freeze","frostnova"]: frozen=true
+	elif effect in ["root","roots","stun"]: frozen=false
 	match effect:
 		"freeze","root","roots","frostnova": bound=2
 		"stun": bound=1.35
@@ -81,12 +85,23 @@ func fall():
 	poison=0
 	bound=0
 	mark=0
+	wet=0
+
+## A state from a talisman, for this many seconds.
+func gain(state:String,seconds:float):
+	if state=="burn":
+		if burn<=0 and poison<=0: next_tick=.5
+		wet=0
+	elif state=="wet": burn=0
+	elif state=="bound": frozen=false
+	set(state,maxf(get(state),seconds))
 
 func tick(dt:float):
 	flash=maxf(0,flash-dt)
 	number_time=maxf(0,number_time-dt)
 	bound=maxf(0,bound-dt)
 	mark=maxf(0,mark-dt)
+	wet=maxf(0,wet-dt)
 	sway=maxf(0,sway-dt*1.6)
 	if down>0:
 		down-=dt
@@ -118,3 +133,13 @@ func status() -> String:
 	if mark>0: return "Marked"
 	if burn>0: return "Burning"
 	return "Poisoned" if poison>0 else ""
+
+## Pictures to show above its head: assets/spells/state_<name>.png
+func states() -> Array:
+	var list:=[]
+	if bound>0: list.append("frozen" if frozen else "bound")
+	if mark>0: list.append("marked")
+	if burn>0: list.append("burning")
+	if poison>0: list.append("poisoned")
+	if wet>0: list.append("wet")
+	return list
