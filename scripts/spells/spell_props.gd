@@ -1,7 +1,8 @@
 extends Node3D
-## The painted parts of spells: things that fly, land on a target or stand
-## around you. They are sprites in the world, so walls and hills hide them.
+## World-space spell sprites and meshes.
 ## Only the look is decided here. world_magic.gd decides what a spell does.
+const RootMesh:=preload("res://scripts/spells/world_tree_root.gd")
+const ROOT_COUNT:=24
 const FOLDER:="res://assets/spells/"
 ## Pictures with several frames side by side.
 const FRAMES:={"fire_spread":8,"water_spread":8,"slip_burning":4,"sword_crane":4,"sword_leaf":4,"flame_serpent":4,"vermilion_bird":4,"river_dragon":4,"poison_snake":4,"poison_scorpion":4,"poison_centipede":4,"poison_toad":4,"poison_spider":4,"red_crow":4,"purple_eye":4,"white_lotus":4,"black_book":4,"soul_rose":4,"sky_gate":3,"sky_shard":4,"vine":4,"flowers":4,"trigram":8,"element_stone":5,"finger_flame":4}
@@ -20,7 +21,7 @@ const FLY:={
 ## Spell -> [picture, height, seconds, how it comes]. Shown at whatever was hit.
 const LAND:={
 	8:["buddha_finger",4.2,2.2,"rise"],9:["golden_palm",6.0,1.1,"fall"],32:["furnace",4.0,1.6,"fall"],
-	42:["vine",2.2,2.0,"grow"],43:["thorn_bush",1.3,2.5,"rise"],49:["giant_root",5.5,2.4,"rise"],
+	42:["vine",2.2,2.0,"grow"],43:["thorn_bush",1.3,2.5,"rise"],49:["giant_root",5.5,2.4,"root_mesh"],
 	51:["rock_spear",3.4,1.6,"rise"],54:["small_mountain",4.6,1.6,"fall"],85:["element_stone",.6,2.0,"circle"],
 	103:["black_palm",7.0,1.2,"fall"],110:["sky_shard",1.6,1.4,"rain"]
 }
@@ -118,6 +119,11 @@ func land(id:int,at:Vector3):
 	if not LAND.has(id): return
 	var row:Array=LAND[id]
 	match row[3]:
+		"root_mesh":
+			# Wrap the target immediately, leaving its centre visible.
+			for i in 2:
+				var offset:=Vector3.RIGHT.rotated(Vector3.UP,i*PI+.4)
+				_root(at+offset*1.25,i*PI+.4+PI,row[1],i,0.0)
 		"circle":
 			for i in 5:
 				var thing:=put(row[0],row[1],at+Vector3.UP*1.1,row[2],"circle",0,i)
@@ -131,8 +137,16 @@ func stick(id:int,at:Vector3):
 	if STUCK.has(id): put(STUCK[id][0],STUCK[id][1],at,STUCK[id][2])
 	elif id in [8,9,43,51,103,110,42]: land(id,at)
 
+func _root(at:Vector3,yaw:float,height:float,index:int,delay:float):
+	var mesh:=RootMesh.new()
+	add_child(mesh)
+	mesh.global_position=at
+	mesh.rotation.y=yaw
+	mesh.build(height,index)
+	things.append({"node":mesh,"how":"root_mesh","age":-delay,"life":LAND[49][2]-delay})
+
 ## Things that appear around you as you cast. `ahead` is where you look, flat.
-func cast(id:int,feet:Vector3,ahead:Vector2):
+func cast(id:int,feet:Vector3,ahead:Vector2,nova_range:float):
 	var here:=Vector2(feet.x,feet.z)
 	match id:
 		23:
@@ -149,6 +163,13 @@ func cast(id:int,feet:Vector3,ahead:Vector2):
 				plate.wide=1.9
 		45:
 			for i in 46: put("flowers",.5+.25*rng.randf(),ground(here+Vector2.from_angle(i*2.4)*(1.6+7.0*sqrt(i/46.0))),3.2,"rise",.012*i,i)
+		49:
+			# Sweep from the viewing direction. All roots recede together.
+			for i in ROOT_COUNT:
+				var phase:=float(i)/ROOT_COUNT
+				var angle:=ahead.angle()+phase*TAU
+				var foot:=ground(here+Vector2.from_angle(angle)*nova_range)
+				_root(foot,PI-angle,LAND[49][1]*(.87+.13*cos(i*2.4)),i,phase*.72)
 		69: put("step_cloud",.7,feet-Vector3.UP*.35,2.0)
 		76: put("white_lotus",1.1,ground(here+ahead*2.8),1.8,"grow")
 		78:
@@ -175,12 +196,15 @@ func tick(dt:float):
 	for i in range(things.size()-1,-1,-1):
 		var thing:Dictionary=things[i]
 		thing.age+=dt
-		var node:Sprite3D=thing.node
+		var node:Node3D=thing.node
 		if thing.age>=thing.life:
 			node.queue_free()
 			things.remove_at(i)
 			continue
-		if thing.age>=0: _pose(thing)
+		if thing.age<0: continue
+		if thing.how=="root_mesh":
+			thing.node.pose(thing.age,thing.life-thing.age)
+		else: _pose(thing)
 
 func _pose(thing:Dictionary):
 	var node:Sprite3D=thing.node

@@ -297,7 +297,7 @@ func cast():
 	if effect in ["fury","sacrifice"]: health-=1
 	var dir:=Vector3.FORWARD.rotated(Vector3.RIGHT,g.pitch).rotated(Vector3.UP,g.yaw)
 	var flat:=Vector2(-sin(g.yaw),-cos(g.yaw))
-	props.cast(id,g.player_pos,flat)
+	props.cast(id,g.player_pos,flat,NOVA_RANGE)
 	picture_id=id
 	picture_time=1.1
 	match effect:
