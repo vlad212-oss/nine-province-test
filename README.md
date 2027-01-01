@@ -47,8 +47,18 @@ Player mode (Tab or V to switch; first spawn south of Greenstream):
 - F casts the readied spell, Q freezes time to choose one,
   1-9 and the mouse wheel use the quick keys (see SPELLS.md)
 - Terrain following at 1.48 m eye height; switching back to free cam
-  keeps your position. F2 toggles the FPS counter (60 FPS cap).
+  keeps your position. F2 toggles the FPS counter (60 FPS cap). Below it are
+  the share of a frame the graphics card needs and the sharpness of the 3D world.
 - F3 turns spell debug mode on and off: every spell, free (see SPELLS.md)
+
+## Automatic resolution
+
+The game aims to keep the graphics card under 90% of a 60 FPS frame (15 ms). When
+drawing takes longer, the 3D world is drawn at a lower resolution, down to half,
+and gets sharp again when there is room. Menus always stay sharp; the
+floating town names belong to the 3D world and do not. If a
+lower resolution does not help, it goes back to full and tries again after a
+minute. See `scripts/auto_resolution.gd`.
 
 ## Start-up
 

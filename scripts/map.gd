@@ -65,6 +65,7 @@ var cultivation:=preload("res://scripts/cultivation/breakthrough.gd").new()
 var magic:=preload("res://scripts/spells/world_magic.gd").new()
 var cast_menu:=preload("res://scripts/spells/cast_menu.gd").new()
 var desk:=preload("res://scripts/talismans/desk.gd").new()
+var resolution:=preload("res://scripts/auto_resolution.gd").new()
 var world: Node3D
 var camera: Camera3D
 var hud_label: Label
@@ -152,6 +153,7 @@ func _ready() -> void:
 	cultivation.cast_menu=cast_menu
 	magic.setup(self,spellbook.book)
 	magic.paper.book.restore()
+	add_child(resolution)
 	_update_camera(0.0)
 
 # ---------------------------------------------------------------- scene ---
@@ -2450,7 +2452,7 @@ func _process(delta: float) -> void:
 	if fps_timer >= 0.5:
 		fps_timer = 0.0
 		if show_fps:
-			fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+			fps_label.text = "%d FPS\n%s" % [Engine.get_frames_per_second(),resolution.text()]
 	hud_timer += delta
 	if hud_timer >= 0.3:
 		hud_timer = 0.0
